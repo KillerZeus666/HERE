@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View, type ViewStyle } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Text, View, type ViewStyle } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AlertTriangle, ChevronLeft, EyeOff, MessageSquareText, Plus, ShieldAlert, ShieldCheck, Sparkles, Star } from "lucide-react-native";
-import { ReviewForm } from "@/components/drivers";
-import { AvatarFace, goBack, Sheet, VehicleIllustration, vehicleTypeOf, VerifiedSeal } from "@/components/ui";
+import { TripExperience } from "@/components/trips";
+import { AvatarFace, goBack, VehicleIllustration, vehicleTypeOf, VerifiedSeal } from "@/components/ui";
 import { tap } from "@/lib/haptics";
 import { COUNTRIES, plateCheck, rawOf } from "@/lib/plates";
 import { fmtRating, rating, totalReviews } from "@/lib/rating";
@@ -167,14 +167,15 @@ export default function DriverDetail() {
         </Pressable>
       </View>
 
-      <Sheet visible={open} title={`Calificar · ${shown}`} onClose={() => setOpen(false)}>
-        <ReviewForm plate={shown} author={author} onSubmit={(r) => {
+      <TripExperience visible={open} source="driver" plate={shown} driverName={d && d.name !== "Sin nombre" ? d.name : tripName ?? ""}
+        platform={platform} country={user.country} author={author} onClose={() => setOpen(false)}
+        onPublish={async (e) => {
           // Si la placa no existía, addReview la registra (RPC ensure_driver) con la plataforma, tipo y nombre del viaje.
-          addReview({ ...r, driverId: d?.id, tripId: mine?.id, platform, vehicleType: type, driverName: tripName })
-            .then(() => { setOpen(false); return lookupDriver(raw); })
-            .catch((e) => Alert.alert("No pudimos publicar", e?.message ?? "Intenta de nuevo."));
+          await addReview({ plate: shown, type: e.type, stars: e.stars, text: e.text, tags: e.tags, anon: e.anon, author: e.anon ? "" : author,
+            driverId: d?.id, tripId: mine?.id, platform, vehicleType: type, driverName: tripName });
+          setOpen(false);
+          void lookupDriver(raw);
         }} />
-      </Sheet>
     </View>
   );
 }

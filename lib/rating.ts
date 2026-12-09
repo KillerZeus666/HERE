@@ -6,9 +6,11 @@ export const rating = (d: Driver) => {
   return t ? d.dist.reduce((a, c, i) => a + c * (5 - i), 0) / t : 0;
 };
 export const fmtRating = (n: number) => n.toFixed(1).replace(".", ",");
-export const NEG_TAGS = ["Alerta de acoso", "Desvío de ruta", "Conducción brusca", "Cobro indebido"];
-export const POS_TAGS = ["Respetuoso", "Ruta segura", "Puntual", "Vehículo limpio", "Presta casco"];
-export const isNegTag = (t: string) => NEG_TAGS.includes(t);
+export const NEG_TAGS = ["Desvío de ruta", "Conducción imprudente", "Comentarios incómodos", "Vehículo no coincidía", "Cancela o cobra de más"];
+export const POS_TAGS = ["Puntual", "Conducción segura", "Ruta respetada", "Muy amable", "Auto limpio"];
+/** Etiquetas negativas de versiones anteriores: siguen marcándose en rojo en reseñas antiguas. */
+const LEGACY_NEG_TAGS = ["Alerta de acoso", "Conducción brusca", "Cobro indebido"];
+export const isNegTag = (t: string) => NEG_TAGS.includes(t) || LEGACY_NEG_TAGS.includes(t);
 
 const CAR_COLORS: Record<string, string> = {
   rojo: "#E11D48", roja: "#E11D48", gris: "#8E8A93", blanco: "#F4F2F5", blanca: "#F4F2F5",
