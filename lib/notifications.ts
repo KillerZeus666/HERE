@@ -15,11 +15,11 @@ const MAX_HIDDEN = 200;
 
 type Mode = "remote" | "local";
 
-export function useNotifications(uid: string | null, enabled: boolean, networkTrips: NetworkTrip[]) {
+export function useNotifications(uid: string | null, enabled: boolean, networkTrips: NetworkTrip[], myTripId?: string) {
   const [items, setItems] = useState<AppNotification[]>([]);
   const [mode, setMode] = useState<Mode>("remote");
   const hidden = useRef<Set<string>>(new Set());
-  const keys = useMemo(() => (uid ? { hidden: `here.notif.hidden.${uid}`, local: `here.notif.local.${uid}` } : null), [uid]);
+  const keys = useMemo(() => (uid ? { uid, hidden: `here.notif.hidden.${uid}`, local: `here.notif.local.${uid}` } : null), [uid]);
 
   const saveHidden = useCallback(() => {
     if (keys) localStore.setItem(keys.hidden, JSON.stringify([...hidden.current].slice(-MAX_HIDDEN))).catch(() => {});
@@ -31,14 +31,14 @@ export function useNotifications(uid: string | null, enabled: boolean, networkTr
   const load = useCallback(async () => {
     if (!keys) return;
     try {
-      const list = await api.fetchNotifications();
+      const list = await api.fetchNotifications(keys.uid);
       setMode("remote");
       setItems(list.filter((n) => !hidden.current.has(n.id)));
     } catch (e) {
       if (!api.isMissingTable(e)) return; // sin red: se queda lo que ya había
       setMode("local");
       const raw = await localStore.getItem(keys.local).catch(() => null);
-      setItems(raw ? (JSON.parse(raw) as AppNotification[]).filter((n) => !hidden.current.has(n.id)) : []);
+      setItems(raw ? (JSON.parse(raw) as AppNotification[]).filter((n) => !hidden.current.has(n.id) && n.actorId !== keys.uid) : []);
     }
   }, [keys]);
 
@@ -56,6 +56,8 @@ export function useNotifications(uid: string | null, enabled: boolean, networkTr
   }, [enabled, uid, keys, load]);
 
   // Modo local: deriva avisos de los cambios en los viajes de la red (amiga inicia viaje o activa alerta).
+  // network_trips nunca trae los viajes propios; aun así se descarta el viaje propio: un aviso jamás va
+  // hacia quien hizo la acción.
   const prevTrips = useRef<Map<string, NetworkTrip["status"]> | null>(null);
   useEffect(() => {
     const now = new Map(networkTrips.map((t) => [t.id, t.status] as const));
@@ -64,6 +66,7 @@ export function useNotifications(uid: string | null, enabled: boolean, networkTr
     if (mode !== "local" || !prev) return; // la primera lectura no genera avisos
     const fresh: AppNotification[] = [];
     for (const t of networkTrips) {
+      if (t.id === myTripId) continue;
       const before = prev.get(t.id);
       const base = { actorName: t.who, actorAvatar: t.whoAvatar, tripId: t.id, read: false, at: Date.now() };
       if (!before) fresh.push({ ...base, id: `local:start:${t.id}`, kind: "trip_started", title: `${t.who} inició un viaje`, body: `Va hacia ${t.to} en ${t.platform}. Acompáñala.` });
@@ -76,7 +79,7 @@ export function useNotifications(uid: string | null, enabled: boolean, networkTr
       saveLocal(next);
       return next;
     });
-  }, [networkTrips, mode, saveLocal]);
+  }, [networkTrips, mode, saveLocal, myTripId]);
 
   const markAllRead = useCallback(() => {
     const unread = items.filter((n) => !n.read).map((n) => n.id);

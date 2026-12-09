@@ -56,6 +56,8 @@ export interface AppNotification {
   kind: NotificationKind;
   title: string;
   body: string;
+  /** Quién originó el aviso (nunca debe ser la destinataria). */
+  actorId?: string;
   actorName?: string;
   actorAvatar?: string;
   tripId?: string;

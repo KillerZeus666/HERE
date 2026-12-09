@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Linking, Platform } from "react-native";
+import { Alert, AppState as RNAppState, Linking, Platform } from "react-native";
 import * as ExpoLinking from "expo-linking";
 import * as Location from "expo-location";
 import type { Session } from "@supabase/supabase-js";
@@ -48,6 +48,8 @@ interface AppState {
   /** Guarda en Supabase una foto (base64, ya recortada 1:1) o un avatar ilustrado ("here-avatar:v1:…"). */
   setAvatar: (a: { kind: "photo"; base64: string; mime?: string } | { kind: "preset"; code: string }) => Promise<void>;
   refresh: () => Promise<void>;
+  /** Vuelve a leer los viajes de la red y la bandeja (respaldo silencioso del tiempo real). */
+  refreshNetwork: () => Promise<void>;
   loadReviews: (driverId: string) => Promise<void>;
   startTrip: (t: Draft) => Promise<void>;
   setAlert: (on: boolean) => void;
@@ -154,15 +156,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     refresh().catch(fail("No pudimos cargar la red"));
     let timer: ReturnType<typeof setTimeout> | undefined;
     const soon = () => { clearTimeout(timer); timer = setTimeout(() => { loadNetwork().catch(() => {}); }, 400); };
-    const ch = supabase.channel("network")
+    const ch = supabase.channel(`network:${Math.random().toString(36).slice(2, 8)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "trips" }, soon)
       .on("postgres_changes", { event: "*", schema: "public", table: "trip_watchers" }, soon)
       .subscribe();
     const every = setInterval(soon, 60_000); // refresca "Salió hace N min"
-    return () => { clearTimeout(timer); clearInterval(every); void supabase.removeChannel(ch); };
+    // Al volver a primer plano, el canal pudo perder eventos: se relee.
+    const fg = RNAppState.addEventListener("change", (s) => { if (s === "active") soon(); });
+    return () => { clearTimeout(timer); clearInterval(every); fg.remove(); void supabase.removeChannel(ch); };
   }, [live, refresh, loadNetwork]);
 
-  const notif = useNotifications(uid, live, networkTrips);
+  const notif = useNotifications(uid, live, networkTrips, trip?.id);
+  const reloadNotifications = notif.reload;
+  const refreshNetwork = useCallback(async () => {
+    if (!live) return;
+    await Promise.all([loadNetwork().catch(() => {}), reloadNotifications().catch(() => {})]);
+  }, [live, loadNetwork, reloadNotifications]);
 
   // ── GPS durante el viaje (solo en primer plano: Expo Go no permite segundo plano).
   // El mapa propio se actualiza con cada lectura (~5 s / 10 m); a Supabase sube como mucho
@@ -336,6 +345,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<AppState>(() => ({
     ready, hasSession: !!session, unlocked, profileLoaded, signedIn, userId: uid, user, drivers, reviews, activity, networkTrips, contacts, trip, myPosition, watching, authRedirect,
+    refreshNetwork,
     notifications: notif.items, unreadCount: notif.unread, markNotificationsRead: notif.markAllRead, removeNotification: notif.remove, clearNotifications: notif.clear,
     sendCode, verifyCode, signOut, refreshProfile, submitVerification, setAvatar, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, lookupDriver, updateContact,
     signIn: () => setUnlocked(true),
@@ -349,7 +359,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     toggleWatch,
   }), [ready, session, unlocked, profileLoaded, signedIn, user, drivers, reviews, activity, networkTrips, contacts, trip, myPosition, watching, authRedirect,
-    sendCode, verifyCode, signOut, refreshProfile, submitVerification, setAvatar, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, lookupDriver, updateContact, toggleWatch, uid,
+    sendCode, verifyCode, signOut, refreshProfile, submitVerification, setAvatar, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, lookupDriver, updateContact, toggleWatch, refreshNetwork, uid,
     notif.items, notif.unread, notif.markAllRead, notif.remove, notif.clear]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

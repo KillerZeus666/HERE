@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Pressable, ScrollView, Text, View, type ViewStyle } from "react-native";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColorScheme } from "nativewind";
 import { Bell, ChevronRight, Navigation, Plus } from "lucide-react-native";
@@ -19,7 +19,15 @@ const VIVID = "#E91E8C";
 
 /** Inicio: header fijo, saludo, mi viaje en curso, viajes activos de la red y actividad reciente. */
 export default function Home() {
-  const { user, trip, watching, toggleWatch, networkTrips: trips, activity, drivers, unreadCount } = useApp();
+  const { user, trip, watching, toggleWatch, networkTrips: trips, activity, drivers, unreadCount, refreshNetwork } = useApp();
+
+  // Respaldo silencioso del tiempo real: con Inicio enfocada, cada 9 s se releen los viajes de la red y la bandeja.
+  // Así un viaje nuevo de otra usuaria (o su llegada) aparece/desaparece aunque se pierda un evento de Realtime.
+  useFocusEffect(useCallback(() => {
+    refreshNetwork().catch(() => {});
+    const t = setInterval(() => { refreshNetwork().catch(() => {}); }, 9_000);
+    return () => clearInterval(t);
+  }, [refreshNetwork]));
   const insets = useSafeAreaInsets();
   const dark = useColorScheme().colorScheme === "dark";
   const [editingAvatar, setEditingAvatar] = useState(false);

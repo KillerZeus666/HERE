@@ -234,12 +234,19 @@ export async function fetchNetworkTrips(): Promise<{ trips: NetworkTrip[]; watch
 
 interface CompanionRow { user_id: string; name: string; avatar: string | null; verified: boolean; since: string }
 
-/** Quiénes acompañan el viaje (dueña y quien puede verlo). Vacío si la base aún no tiene la migración 20261213000001. */
+/**
+ * Quiénes acompañan el viaje (la dueña y quien puede verlo), por la RPC trip_companions.
+ * Si la base aún no tiene la RPC (PGRST202), lee trip_watchers directo: la dueña siempre puede leer
+ * las filas de su viaje, aunque sin nombre ni foto (profiles solo deja leer el propio).
+ */
 export async function fetchTripCompanions(tripId: string): Promise<TripCompanion[]> {
   const { data, error } = await supabase.rpc("trip_companions", { p_trip: tripId });
   if (error) {
-    if ((error as { code?: string }).code === "PGRST202") return [];
-    throw error;
+    if ((error as { code?: string }).code !== "PGRST202") throw error;
+    if (__DEV__) console.warn("[HERE] Falta la RPC trip_companions: corre la migración 20261215000001.");
+    const rows = ok(await supabase.from("trip_watchers").select("user_id, created_at").eq("trip_id", tripId).order("created_at")
+      .returns<{ user_id: string; created_at: string }[]>()) ?? [];
+    return rows.map((r) => ({ userId: r.user_id, name: "Usuaria HERE", verified: true, since: Date.parse(r.created_at) }));
   }
   return ((data ?? []) as CompanionRow[]).map((r) => ({ userId: r.user_id, name: r.name, avatar: r.avatar ?? undefined, verified: r.verified, since: Date.parse(r.since) }));
 }
@@ -333,11 +340,11 @@ export async function confirmArrival(tripId: string) {
 
 // ───────────────────────────────────────────── notificaciones
 interface NotificationRow {
-  id: string; kind: AppNotification["kind"]; title: string; body: string; actor_name: string | null; actor_avatar: string | null;
+  id: string; kind: AppNotification["kind"]; title: string; body: string; actor_name: string | null; actor_avatar: string | null; actor_id?: string | null;
   trip_id: string | null; read_at: string | null; created_at: string;
 }
 const toNotification = (n: NotificationRow): AppNotification => ({
-  id: n.id, kind: n.kind, title: n.title, body: n.body, actorName: n.actor_name ?? undefined, actorAvatar: n.actor_avatar ?? undefined,
+  id: n.id, kind: n.kind, title: n.title, body: n.body, actorId: n.actor_id ?? undefined, actorName: n.actor_name ?? undefined, actorAvatar: n.actor_avatar ?? undefined,
   tripId: n.trip_id ?? undefined, read: !!n.read_at, at: Date.parse(n.created_at),
 });
 
@@ -347,9 +354,11 @@ export const isMissingTable = (e: unknown) => {
   return code === "PGRST205" || code === "42P01";
 };
 
-export async function fetchNotifications(): Promise<AppNotification[]> {
-  const rows = ok(await supabase.from("notifications").select("*").order("created_at", { ascending: false }).limit(50).returns<NotificationRow[]>());
-  return (rows ?? []).map(toNotification);
+/** Bandeja de `userId`. Además de la RLS, descarta cualquier aviso originado por ella misma. */
+export async function fetchNotifications(userId: string): Promise<AppNotification[]> {
+  const rows = ok(await supabase.from("notifications").select("*").eq("user_id", userId)
+    .order("created_at", { ascending: false }).limit(50).returns<NotificationRow[]>());
+  return (rows ?? []).filter((n) => !n.actor_id || n.actor_id !== userId).map(toNotification);
 }
 
 export async function markNotificationsRead(ids: string[]) {
@@ -365,8 +374,8 @@ export async function clearNotifications(userId: string) {
 }
 
 export function subscribeNotifications(userId: string, onChange: () => void) {
-  const ch = supabase.channel(`notifications:${userId}`)
-    .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` }, onChange)
+  const ch = supabase.channel(`notifications:${userId}:${Math.random().toString(36).slice(2, 8)}`)
+    .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` }, onChange)
     .subscribe();
   return () => { void supabase.removeChannel(ch); };
 }

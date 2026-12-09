@@ -210,7 +210,9 @@ export function TripDetail({ id, inTab }: Props) {
   // Varios eventos seguidos (INSERT + respaldo DELETE) se agrupan en una sola lectura.
   const peopleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const fetchPeople = useCallback(() => {
-    api.fetchTripCompanions(id).then(setCompanions).catch(() => {}).finally(() => setLoadingPeople(false));
+    api.fetchTripCompanions(id).then(setCompanions)
+      .catch((e) => { if (__DEV__) console.warn("[HERE] No se pudo leer la lista de acompañantes", e); })
+      .finally(() => setLoadingPeople(false));
   }, [id]);
   const loadPeople = useCallback(() => {
     clearTimeout(peopleTimer.current);
@@ -236,11 +238,11 @@ export function TripDetail({ id, inTab }: Props) {
 
   useEffect(() => { fetchPeople(); }, [fetchPeople]);
 
-  // En vivo: posición, estado del viaje y acompañantes. Además, cada 20 s por si Realtime se cae.
+  // En vivo: posición, estado del viaje y acompañantes. Además, cada 8 s por si Realtime pierde un evento.
   useEffect(() => {
     const offLoc = isMine ? () => {} : api.subscribeTripLocations(id, (p) => setRemotePos((prev) => (!prev || p.at >= prev.at ? p : prev)));
     const offTrip = api.subscribeTrip(id, { trip: () => { loadTrip().catch(() => {}); }, watchers: loadPeople });
-    const every = setInterval(fetchPeople, 20_000);
+    const every = setInterval(() => { fetchPeople(); if (!isMine) loadTrip().catch(() => {}); }, 8_000);
     return () => { offLoc(); offTrip(); clearInterval(every); };
   }, [id, isMine, isWatching, loadPeople, fetchPeople, loadTrip]);
 
