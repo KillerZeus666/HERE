@@ -44,7 +44,7 @@ export default function TripScreen() {
         onClose={() => setArrive(false)}
         onPublish={async (e) => {
           // Primero la reseña: si falla, el viaje sigue abierto y la vista muestra el error.
-          await addReview({ plate: trip.plate, driverId: trip.driverId, tripId: trip.id, type: e.type, stars: e.stars, text: e.text, tags: e.tags, anon: e.anon, author: e.anon ? "" : user.name.split(" ")[0] });
+          await addReview({ plate: trip.plate, driverId: trip.driverId, tripId: trip.id, type: e.type, stars: e.stars, text: e.text, tags: e.tags, anon: e.anon, platform: trip.platform, vehicleType: trip.vehicleType, driverName: trip.driverName, author: e.anon ? "" : user.name.split(" ")[0] });
           finish();
         }} />
       <Sheet visible={cancel} title="Apagar alerta" onClose={() => setCancel(false)}>

@@ -2,6 +2,7 @@
  * Capa de datos sobre Supabase. Las pantallas y el store solo hablan con este archivo.
  * Tablas, vistas y reglas: supabase/migrations/.
  */
+import { rawOf } from "@/lib/plates";
 import { supabase } from "@/lib/supabase";
 import { ago, clock, minutesSince, monthYear, responseTime, reviewDate } from "@/lib/time";
 import type { Activity, Contact, CountryCode, Driver, NetworkTrip, PlatformName, Position, Review, Trip, UserProfile, VehicleType, Visibility } from "@/lib/types";
@@ -13,7 +14,7 @@ const ok = <T,>({ data, error }: { data: T; error: unknown }): T => {
 
 // ───────────────────────────────────────────── filas de la base
 interface ProfileRow { id: string; full_name: string; phone: string | null; email: string | null; country: CountryCode; verification_status: UserProfile["verificationStatus"]; avatar_url: string | null }
-interface DriverRow { id: string; plate: string; name: string; platform: PlatformName; vehicle_type: VehicleType; vehicle: string; dist: number[]; alerts: number; since: string; last_activity_at: string; tags: Record<string, number> }
+interface DriverRow { id: string; plate: string; name: string; platform: PlatformName; vehicle_type: VehicleType; vehicle: string; dist: number[]; alerts: number; trips?: number; since: string; last_activity_at: string; tags: Record<string, number> }
 interface FeedRow { id: string; driver_id: string; plate: string; kind: "rec" | "rep"; stars: number; text: string; tags: string[]; anonymous: boolean; author_name: string | null; created_at: string }
 interface TripRow {
   id: string; driver_id: string | null; plate: string; driver_name: string; platform: PlatformName; vehicle_type: VehicleType; origin: string; destination: string;
@@ -37,7 +38,7 @@ const toProfile = (p: ProfileRow): UserProfile => ({
 const toDriver = (d: DriverRow): Driver => ({
   id: d.id, plate: d.plate, name: d.name, platform: d.platform, vehicle: d.vehicle, type: d.vehicle_type,
   dist: [d.dist[0] ?? 0, d.dist[1] ?? 0, d.dist[2] ?? 0, d.dist[3] ?? 0, d.dist[4] ?? 0],
-  alerts: d.alerts, since: monthYear(d.since), lastMin: minutesSince(d.last_activity_at), tags: d.tags ?? {},
+  alerts: d.alerts, trips: d.trips ?? 0, since: monthYear(d.since), sinceAt: Date.parse(d.since), lastMin: minutesSince(d.last_activity_at), tags: d.tags ?? {},
 });
 
 const toReview = (r: FeedRow): Review => ({
@@ -155,6 +156,24 @@ export async function fetchDrivers(country: CountryCode): Promise<Driver[]> {
   return (rows ?? []).map(toDriver);
 }
 
+/** Una placa en cualquier país (prefiere el de la usuaria). Null si nadie la ha registrado. */
+export async function fetchDriverByPlate(plate: string, country: CountryCode): Promise<Driver | null> {
+  const rows = ok(await supabase.from("drivers_with_stats").select("*").eq("plate_raw", rawOf(plate)).limit(5).returns<(DriverRow & { country: CountryCode })[]>()) ?? [];
+  const row = rows.find((r) => r.country === country) ?? rows[0];
+  return row ? toDriver(row) : null;
+}
+
+/** Registra la placa si aún no existe (RPC ensure_driver) y devuelve su id. */
+export async function ensureDriver(d: { plate: string; platform: PlatformName; vehicleType?: VehicleType; name?: string }): Promise<string> {
+  const { data, error } = await supabase.rpc("ensure_driver", { p_plate: d.plate, p_platform: d.platform, p_vehicle_type: d.vehicleType ?? "car", p_name: d.name ?? null });
+  if (error) {
+    // PGRST202: falta la migración 20261212000001 en la base.
+    if ((error as { code?: string }).code === "PGRST202") throw new Error("Esta placa aún no está registrada. Inténtalo de nuevo en unos minutos.");
+    throw error;
+  }
+  return data as string;
+}
+
 export async function fetchReviews(driverId: string): Promise<Review[]> {
   const rows = ok(await supabase.from("reviews_feed").select("*").eq("driver_id", driverId).order("created_at", { ascending: false }).returns<FeedRow[]>());
   return (rows ?? []).map(toReview);
@@ -178,7 +197,8 @@ export async function fetchActivity(country: CountryCode): Promise<Activity[]> {
 // ───────────────────────────────────────────── viajes de la red
 export async function fetchNetworkTrips(): Promise<{ trips: NetworkTrip[]; watching: string[] }> {
   const rows = ok(await supabase.from("network_trips").select("*").order("started_at", { ascending: false }).limit(20).returns<NetTripRow[]>()) ?? [];
-  const trips = rows.map((t): NetworkTrip => {
+  // Solo viajes en curso: al llegar (status "ok") salen de la lista aunque la base aún no tenga la migración 20261212000001.
+  const trips = rows.filter((t) => t.status === "route" || t.status === "alert").map((t): NetworkTrip => {
     const done = t.status === "ok";
     const mins = minutesSince(t.started_at);
     // Sin coordenadas no hay distancia: 25 min es un trayecto urbano típico. Si ya pasó el estimado, quedan "1 min".
@@ -196,7 +216,7 @@ export async function fetchNetworkTrips(): Promise<{ trips: NetworkTrip[]; watch
       left: done && t.ended_at ? `Llegó a las ${clock(t.ended_at)}` : `Salió hace ${mins} min`,
     };
   });
-  return { trips, watching: rows.filter((t) => t.is_watching).map((t) => t.id) };
+  return { trips, watching: rows.filter((t) => t.is_watching && t.status !== "ok").map((t) => t.id) };
 }
 
 export async function setWatching(tripId: string, on: boolean, userId: string) {

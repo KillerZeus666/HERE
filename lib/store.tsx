@@ -4,12 +4,13 @@ import * as ExpoLinking from "expo-linking";
 import * as Location from "expo-location";
 import type { Session } from "@supabase/supabase-js";
 import { sessionFromUrl, supabase } from "./supabase";
-import { COUNTRIES } from "./plates";
-import type { Activity, Contact, CountryCode, Driver, NetworkTrip, Position, Review, Trip, UserProfile } from "./types";
+import { COUNTRIES, rawOf } from "./plates";
+import type { Activity, Contact, CountryCode, Driver, NetworkTrip, PlatformName, Position, Review, Trip, UserProfile, VehicleType } from "./types";
 import * as api from "@/services/api";
 
 type Draft = Omit<Trip, "id" | "startedAt" | "alert">;
-type NewReview = Omit<Review, "id" | "date">;
+/** Testimonio nuevo. Si la placa aún no existe se registra con la plataforma, tipo y nombre del viaje. */
+type NewReview = Omit<Review, "id" | "date"> & { platform?: PlatformName; vehicleType?: VehicleType; driverName?: string };
 
 interface AppState {
   /** La sesión guardada ya se leyó del llavero. */
@@ -49,6 +50,8 @@ interface AppState {
   setAlert: (on: boolean) => void;
   endTrip: () => Trip | null;
   addReview: (r: NewReview) => Promise<void>;
+  /** Busca la placa en la base (aunque no esté en `drivers`) y la agrega a la lista. */
+  lookupDriver: (plate: string) => Promise<Driver | null>;
   addContact: (c: Pick<Contact, "name" | "rel" | "phone">) => void;
   updateContact: (id: string, patch: Partial<Contact>) => void;
   removeContact: (id: string) => void;
@@ -273,12 +276,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [loadNetwork]);
 
   const addReview = useCallback(async (r: NewReview) => {
-    const driverId = r.driverId ?? drivers.find((d) => d.plate === r.plate)?.id;
-    if (!driverId) throw new Error(`No encontramos la placa ${r.plate}.`);
+    const driverId = r.driverId ?? drivers.find((d) => rawOf(d.plate) === rawOf(r.plate))?.id
+      ?? await api.ensureDriver({ plate: r.plate, platform: r.platform ?? "Taxi", vehicleType: r.vehicleType, name: r.driverName });
     await api.postReview({ driverId, tripId: r.tripId, type: r.type, stars: r.stars, text: r.text, tags: r.tags, anon: r.anon });
     const [d, a] = await Promise.all([api.fetchDrivers(user.country), api.fetchActivity(user.country), loadReviews(driverId)]);
     setDrivers(d); setActivity(a);
   }, [drivers, user.country, loadReviews]);
+
+  const lookupDriver = useCallback(async (plate: string) => {
+    const d = await api.fetchDriverByPlate(plate, user.country);
+    if (d) setDrivers((ds) => [...ds.filter((x) => x.id !== d.id), d]);
+    return d;
+  }, [user.country]);
 
   // Cambios del contacto: se ven al instante y se guardan agrupados (la palabra clave se escribe letra a letra).
   const pending = useRef<Record<string, { patch: Partial<Contact>; timer: ReturnType<typeof setTimeout> }>>({});
@@ -295,7 +304,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<AppState>(() => ({
     ready, hasSession: !!session, unlocked, profileLoaded, signedIn, user, drivers, reviews, activity, networkTrips, contacts, trip, myPosition, watching, authRedirect,
-    sendCode, verifyCode, signOut, refreshProfile, submitVerification, setAvatar, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, updateContact,
+    sendCode, verifyCode, signOut, refreshProfile, submitVerification, setAvatar, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, lookupDriver, updateContact,
     signIn: () => setUnlocked(true),
     setCountry: (c) => setUser((u) => ({ ...u, country: c })),
     updateUser: (p) => setUser((u) => ({ ...u, ...p })),
@@ -312,7 +321,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       api.setWatching(id, on, uid).catch((e) => { setWatchingIds((w) => (on ? w.filter((x) => x !== id) : [...w, id])); fail("No pudimos actualizar")(e); });
     },
   }), [ready, session, unlocked, profileLoaded, signedIn, user, drivers, reviews, activity, networkTrips, contacts, trip, myPosition, watching, authRedirect,
-    sendCode, verifyCode, signOut, refreshProfile, submitVerification, setAvatar, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, updateContact, uid]);
+    sendCode, verifyCode, signOut, refreshProfile, submitVerification, setAvatar, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, lookupDriver, updateContact, uid]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

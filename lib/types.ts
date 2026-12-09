@@ -21,7 +21,11 @@ export interface Driver {
   /** Conteo de calificaciones de 5★ a 1★ */
   dist: [number, number, number, number, number];
   alerts: number;
+  /** Viajes compartidos en HERE con esta placa. */
+  trips: number;
   since: string;
+  /** Fecha de registro en HERE (ms). */
+  sinceAt: number;
   lastMin: number;
   tags: Record<string, number>;
 }
