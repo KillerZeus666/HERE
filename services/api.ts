@@ -4,7 +4,7 @@
  */
 import { supabase } from "@/lib/supabase";
 import { ago, clock, minutesSince, monthYear, responseTime, reviewDate } from "@/lib/time";
-import type { Activity, Contact, CountryCode, Driver, NetworkTrip, PlatformName, Review, Trip, UserProfile, VehicleType, Visibility } from "@/lib/types";
+import type { Activity, Contact, CountryCode, Driver, NetworkTrip, PlatformName, Position, Review, Trip, UserProfile, VehicleType, Visibility } from "@/lib/types";
 
 const ok = <T,>({ data, error }: { data: T; error: unknown }): T => {
   if (error) throw error;
@@ -15,7 +15,12 @@ const ok = <T,>({ data, error }: { data: T; error: unknown }): T => {
 interface ProfileRow { id: string; full_name: string; phone: string | null; email: string | null; country: CountryCode; verification_status: UserProfile["verificationStatus"] }
 interface DriverRow { id: string; plate: string; name: string; platform: PlatformName; vehicle_type: VehicleType; vehicle: string; dist: number[]; alerts: number; since: string; last_activity_at: string; tags: Record<string, number> }
 interface FeedRow { id: string; driver_id: string; plate: string; kind: "rec" | "rep"; stars: number; text: string; tags: string[]; anonymous: boolean; author_name: string | null; created_at: string }
-interface TripRow { id: string; driver_id: string | null; plate: string; driver_name: string; platform: PlatformName; vehicle_type: VehicleType; origin: string; destination: string; visibility: Visibility; notify: boolean; share_link: string | null; status: string; started_at: string }
+interface TripRow {
+  id: string; driver_id: string | null; plate: string; driver_name: string; platform: PlatformName; vehicle_type: VehicleType; origin: string; destination: string;
+  visibility: Visibility; notify: boolean; share_link: string | null; status: string; started_at: string;
+  origin_lat: number | null; origin_lng: number | null; dest_lat: number | null; dest_lng: number | null;
+}
+interface PositionRow { trip_id: string; current_lat: number; current_lng: number; current_accuracy: number | null; updated_at: string }
 interface NetTripRow { id: string; who: string; origin: string; destination: string; platform: PlatformName; plate: string; status: "route" | "ok" | "alert"; started_at: string; ended_at: string | null; watchers: number; is_watching: boolean }
 interface ContactRow { id: string; name: string; relation: string; phone: string; contact_user_id: string | null; role: Contact["role"]; auto_notify: boolean; checkin: boolean; night_only: boolean; battery: boolean; keyword: string; trips_count: number; alerts_count: number; avg_response_secs: number | null }
 
@@ -39,6 +44,8 @@ const toReview = (r: FeedRow): Review => ({
 const toTrip = (t: TripRow): Trip => ({
   id: t.id, driverId: t.driver_id ?? undefined, plate: t.plate, driverName: t.driver_name, platform: t.platform,
   vehicleType: t.vehicle_type, from: t.origin, to: t.destination, visibility: t.visibility, notify: t.notify,
+  fromCoords: t.origin_lat != null && t.origin_lng != null ? { lat: t.origin_lat, lng: t.origin_lng } : undefined,
+  toCoords: t.dest_lat != null && t.dest_lng != null ? { lat: t.dest_lat, lng: t.dest_lng } : undefined,
   link: t.share_link ?? undefined, startedAt: Date.parse(t.started_at), alert: t.status === "alert",
 });
 
@@ -171,12 +178,45 @@ export async function fetchActiveTrip(userId: string): Promise<Trip | null> {
 }
 
 export async function startTrip(t: Omit<Trip, "id" | "startedAt" | "alert">): Promise<Trip> {
-  const row = ok(await supabase.from("trips").insert({
+  const base = {
     plate: t.plate, driver_name: t.driverName.trim(), platform: t.platform, vehicle_type: t.vehicleType,
     origin: t.from.trim(), destination: t.to.trim(), visibility: t.visibility, notify: t.notify, share_link: t.link ?? null,
-  }).select("*").single<TripRow>());
+  };
+  const coords = {
+    origin_lat: t.fromCoords?.lat ?? null, origin_lng: t.fromCoords?.lng ?? null,
+    dest_lat: t.toCoords?.lat ?? null, dest_lng: t.toCoords?.lng ?? null,
+  };
+  let res = await supabase.from("trips").insert({ ...base, ...coords }).select("*").single<TripRow>();
+  // PGRST204: la base aún no tiene las columnas (falta la migración 20261210000001_trip_geo). El viaje se inicia igual.
+  if (res.error?.code === "PGRST204") res = await supabase.from("trips").insert(base).select("*").single<TripRow>();
+  const row = ok(res);
   if (!row) throw new Error("No pudimos iniciar el viaje.");
-  return toTrip(row);
+  // Aunque la base no las guarde todavía, el mapa propio usa las coordenadas elegidas.
+  const trip = toTrip(row);
+  return { ...trip, fromCoords: trip.fromCoords ?? t.fromCoords, toCoords: trip.toCoords ?? t.toCoords };
+}
+
+/** Viaje de otra usuaria (para acompañarla). Null si no existe o no lo puedes ver. */
+export async function fetchTrip(tripId: string): Promise<(Trip & { status: string }) | null> {
+  const row = ok(await supabase.from("trips").select("*").eq("id", tripId).maybeSingle<TripRow>());
+  return row ? { ...toTrip(row), status: row.status } : null;
+}
+
+/** Última posición del viaje. Null si aún no hay o no eres dueña, círculo ni acompañante (RLS). */
+export async function fetchTripPosition(tripId: string): Promise<Position | null> {
+  const row = ok(await supabase.from("trip_positions").select("*").eq("trip_id", tripId).maybeSingle<PositionRow>());
+  return row ? { lat: row.current_lat, lng: row.current_lng, accuracy: row.current_accuracy, at: Date.parse(row.updated_at) } : null;
+}
+
+/** Cada punto nuevo del viaje en vivo (Realtime respeta la RLS de trip_locations). */
+export function subscribeTripLocations(tripId: string, onPoint: (p: Position) => void) {
+  const ch = supabase.channel(`trip-locations:${tripId}`)
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "trip_locations", filter: `trip_id=eq.${tripId}` }, (msg) => {
+      const r = msg.new as { lat: number; lng: number; accuracy: number | null; recorded_at: string };
+      onPoint({ lat: r.lat, lng: r.lng, accuracy: r.accuracy, at: Date.parse(r.recorded_at) });
+    })
+    .subscribe();
+  return () => { void supabase.removeChannel(ch); };
 }
 
 export async function pushLocation(tripId: string, c: { lat: number; lng: number; accuracy?: number | null }) {

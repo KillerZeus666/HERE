@@ -5,7 +5,7 @@ import * as Location from "expo-location";
 import type { Session } from "@supabase/supabase-js";
 import { sessionFromUrl, supabase } from "./supabase";
 import { COUNTRIES } from "./plates";
-import type { Activity, Contact, CountryCode, Driver, NetworkTrip, Review, Trip, UserProfile } from "./types";
+import type { Activity, Contact, CountryCode, Driver, NetworkTrip, Position, Review, Trip, UserProfile } from "./types";
 import * as api from "@/services/api";
 
 type Draft = Omit<Trip, "id" | "startedAt" | "alert">;
@@ -28,6 +28,8 @@ interface AppState {
   networkTrips: NetworkTrip[];
   contacts: Contact[];
   trip: Trip | null;
+  /** Mi posición en vivo mientras hay un viaje activo (null sin viaje o sin permiso). */
+  myPosition: Position | null;
   watching: string[];
   /** URL a la que vuelve el enlace del correo. */
   authRedirect: string;
@@ -54,6 +56,13 @@ interface AppState {
 const EMPTY_USER: UserProfile = { name: "", phone: "", email: "", country: "CO", verified: false, verificationStatus: "pending" };
 
 const Ctx = createContext<AppState | null>(null);
+
+/** Distancia aproximada en metros (equirectangular: suficiente para decidir si subir un punto). */
+const metersBetween = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => {
+  const k = Math.PI / 180, R = 6_371_000;
+  const x = (b.lng - a.lng) * k * Math.cos(((a.lat + b.lat) / 2) * k), y = (b.lat - a.lat) * k;
+  return Math.hypot(x, y) * R;
+};
 
 const fail = (title: string) => (e: unknown) => {
   const msg = e instanceof Error ? e.message : typeof e === "object" && e && "message" in e ? String((e as { message: unknown }).message) : String(e);
@@ -138,23 +147,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => { clearTimeout(timer); clearInterval(every); void supabase.removeChannel(ch); };
   }, [live, refresh, loadNetwork]);
 
-  // ── GPS durante el viaje: se guarda en trip_locations (Realtime)
+  // ── GPS durante el viaje (solo en primer plano: Expo Go no permite segundo plano).
+  // El mapa propio se actualiza con cada lectura (~5 s / 10 m); a Supabase sube como mucho
+  // un punto cada 15 s o al moverse 30 m. Un trigger copia el último a trip_positions.
   const lastCoords = useRef<{ lat: number; lng: number } | null>(null);
+  const [myPosition, setMyPosition] = useState<Position | null>(null);
   const tripId = trip?.id;
   useEffect(() => {
     if (!tripId || Platform.OS === "web") return;
     let sub: Location.LocationSubscription | null = null;
     let cancelled = false;
+    let lastPush: { at: number; lat: number; lng: number } | null = null;
     (async () => {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted" || cancelled) return;
-      sub = await Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, timeInterval: 30_000, distanceInterval: 50 }, (p) => {
-        lastCoords.current = { lat: p.coords.latitude, lng: p.coords.longitude };
-        api.pushLocation(tripId, { ...lastCoords.current, accuracy: p.coords.accuracy }).catch(() => {});
+      sub = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: 5_000, distanceInterval: 10 }, (p) => {
+        const c = { lat: p.coords.latitude, lng: p.coords.longitude };
+        lastCoords.current = c;
+        setMyPosition({ ...c, accuracy: p.coords.accuracy, at: p.timestamp });
+        const now = Date.now();
+        if (lastPush && now - lastPush.at < 15_000 && metersBetween(lastPush, c) < 30) return;
+        lastPush = { at: now, ...c };
+        api.pushLocation(tripId, { ...c, accuracy: p.coords.accuracy }).catch(() => {});
       });
       if (cancelled) sub.remove();
     })().catch(() => {});
-    return () => { cancelled = true; sub?.remove(); };
+    return () => { cancelled = true; sub?.remove(); setMyPosition(null); };
   }, [tripId]);
 
   // ── acciones
@@ -180,8 +198,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [user]);
 
   const signOut = useCallback(async () => {
+    // Primero el estado biométrico: sin sesión activa nunca se pide rostro/huella.
     setUnlocked(false); setTrip(null); setDrivers([]); setReviews([]); setActivity([]); setNetworkTrips([]); setContacts([]); setWatchingIds([]);
-    await supabase.auth.signOut();
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+    } catch {
+      // Sin red el servidor puede fallar: igual borramos la sesión de este teléfono.
+      await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+    } finally {
+      setSession(null); // hasSession = false ya, sin esperar a onAuthStateChange
+    }
   }, []);
 
   const submitVerification = useCallback(async (photos: { front: string; back: string; selfie: string }) => {
@@ -256,7 +283,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo<AppState>(() => ({
-    ready, hasSession: !!session, unlocked, profileLoaded, signedIn, user, drivers, reviews, activity, networkTrips, contacts, trip, watching, authRedirect,
+    ready, hasSession: !!session, unlocked, profileLoaded, signedIn, user, drivers, reviews, activity, networkTrips, contacts, trip, myPosition, watching, authRedirect,
     sendCode, verifyCode, signOut, refreshProfile, submitVerification, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, updateContact,
     signIn: () => setUnlocked(true),
     setCountry: (c) => setUser((u) => ({ ...u, country: c })),
@@ -273,7 +300,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setWatchingIds((w) => (on ? [...w, id] : w.filter((x) => x !== id)));
       api.setWatching(id, on, uid).catch((e) => { setWatchingIds((w) => (on ? w.filter((x) => x !== id) : [...w, id])); fail("No pudimos actualizar")(e); });
     },
-  }), [ready, session, unlocked, profileLoaded, signedIn, user, drivers, reviews, activity, networkTrips, contacts, trip, watching, authRedirect,
+  }), [ready, session, unlocked, profileLoaded, signedIn, user, drivers, reviews, activity, networkTrips, contacts, trip, myPosition, watching, authRedirect,
     sendCode, verifyCode, signOut, refreshProfile, submitVerification, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, updateContact, uid]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

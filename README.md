@@ -33,7 +33,7 @@ app/
   contact/[id].tsx       perfil de contacto del círculo
 components/
   ui/                    Button, Input, Card, Badge, Header, Logo, Plate, Avatar, Segmented, Sheet, Stars…
-  trips/                 TripMonitor, TripMap, ActiveTripCard, SOSButton, ArrivalConfirm, ShareTripForm
+  trips/                 TripMonitor, LiveTripMap, TripMap, ActiveTripCard, SOSButton, TripExperience, ShareTripForm, PlaceInput, MapPickerModal
   drivers/               PlateSearch, DriverCard, ReviewList, ReviewForm, VehicleArt
   auth/                  DocumentCapture, SelfieCapture, BiometricButton, CountryPicker
 services/api.ts          ÚNICA capa de datos (consultas a Supabase)
@@ -45,9 +45,15 @@ supabase/                migraciones SQL, plantillas de correo y guía de aproba
 
 Copia `.env.example` a `.env` y pon la publishable key. El esquema, RLS, Storage y Realtime están en `supabase/migrations/` y la guía en `supabase/README.md`.
 
+## Mapas y ubicación
+
+- **Lugares** (`services/places.ts`): con `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` usa Google Places (New), Geocoding y Directions. Sin clave usa servicios gratuitos con límites de uso: Photon para autocompletar, Nominatim solo para la dirección del pin (su política prohíbe autocompletar) y el servidor demo de OSRM para la ruta (si falla, línea recta).
+- **Mapa** (`components/trips/LiveTripMap.tsx`): `react-native-maps` con el proveedor por defecto. En Expo Go para iOS es Apple Maps; Google Maps en iOS exige una versión de desarrollo propia.
+- **GPS**: solo en primer plano (Expo Go no permite segundo plano). El mapa propio se actualiza cada ~5 s; a `trip_locations` sube como mucho un punto cada 15 s o 30 m, y un trigger copia el último a `trip_positions` (`current_lat`, `current_lng`).
+- **Privacidad**: la posición y el historial solo los ven la dueña, su círculo y quien la acompaña (migración `20261210000001_trip_geo.sql`), nunca toda la Red HERE.
+
 ## Pendiente para producción
 
-- Mapa real: `react-native-maps` con Google Maps API en `components/trips/TripMap.tsx` (la ubicación ya se guarda en `trip_locations`).
 - KYC automático: proveedor (Truora, Metamap o Veriff) en lugar de la revisión manual.
 - Envío automático de avisos por WhatsApp/push: Edge Function. Hoy los avisos quedan registrados en `contact_notifications` y el SOS abre WhatsApp con el mensaje listo para la contacta principal.
 - SMTP propio para que el correo traiga el código (ver `supabase/README.md`).

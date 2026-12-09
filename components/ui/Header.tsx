@@ -1,11 +1,21 @@
 import { Pressable, Text, View } from "react-native";
-import { router } from "expo-router";
+import { router, type Href } from "expo-router";
 import { ChevronLeft } from "lucide-react-native";
 import { colors } from "@/lib/theme";
 
+/**
+ * Vuelve atrás solo si hay historial. Tras un router.replace (cerrar sesión,
+ * bloqueo biométrico, AuthGate) no lo hay, y router.back() lanzaría
+ * "GO_BACK was not handled": entonces va a `fallback` ("/" decide según la sesión).
+ */
+export function goBack(fallback: Href = "/") {
+  if (router.canGoBack()) router.back();
+  else router.replace(fallback);
+}
+
 export function BackButton({ onPress }: { onPress?: () => void }) {
   return (
-    <Pressable accessibilityLabel="Volver" onPress={onPress ?? (() => router.back())} className="h-11 w-11 items-center justify-center rounded-full bg-white shadow-sm active:opacity-80 dark:bg-night-card">
+    <Pressable accessibilityLabel="Volver" onPress={onPress ?? (() => goBack())} className="h-11 w-11 items-center justify-center rounded-full bg-white shadow-sm active:opacity-80 dark:bg-night-card">
       <ChevronLeft size={24} color={colors.ink} />
     </Pressable>
   );

@@ -3,15 +3,17 @@ import { Text, View } from "react-native";
 import { router } from "expo-router";
 import { Navigation, ShieldCheck } from "lucide-react-native";
 import { BiometricButton } from "@/components/auth";
-import { ArrivalConfirm, SOSButton, TripMonitor } from "@/components/trips";
+import { SOSButton, TripExperience, TripMonitor } from "@/components/trips";
 import { Button, Card, Screen, ScreenHeader, Sheet } from "@/components/ui";
 import { useApp } from "@/lib/store";
 
 /** Viaje activo: monitoreo en vivo, SOS (mantener 2 s) y confirmación de llegada. */
 export default function TripScreen() {
-  const { trip, setAlert, endTrip, addReview, user } = useApp();
+  const { trip, myPosition, setAlert, endTrip, addReview, user } = useApp();
   const [arrive, setArrive] = useState(false);
   const [cancel, setCancel] = useState(false);
+  // Llegada segura: cierra el viaje (avisa al círculo) y vuelve al inicio.
+  const finish = () => { setArrive(false); endTrip(); router.replace("/(tabs)"); };
 
   if (!trip) return (
     <Screen>
@@ -28,7 +30,7 @@ export default function TripScreen() {
     <Screen>
       <ScreenHeader title="Viaje en curso" subtitle={trip.alert ? "Tu círculo recibió tu ubicación en vivo." : "Te estamos acompañando."} />
       <View className="gap-3 px-5">
-        <TripMonitor trip={trip} />
+        <TripMonitor trip={trip} position={myPosition} />
         {trip.alert ? (
           <Card tone="alert">
             <Text className="font-sansBold text-[16px] text-badInk">Alerta activa</Text>
@@ -38,12 +40,13 @@ export default function TripScreen() {
         ) : <SOSButton onTrigger={() => setAlert(true)} />}
         <Button variant="ok" title="Confirmar llegada segura" icon={ShieldCheck} onPress={() => setArrive(true)} />
       </View>
-      <ArrivalConfirm visible={arrive} plate={trip.plate} onClose={() => setArrive(false)} onDone={(stars) => {
-        setArrive(false);
-        const t = endTrip();
-        if (t) addReview({ plate: t.plate, driverId: t.driverId, tripId: t.id, type: stars >= 3 ? "rec" : "rep", author: user.name.split(" ")[0], anon: false, stars, text: "Llegué bien.", tags: [] }).catch(() => {});
-        router.replace("/(tabs)");
-      }} />
+      <TripExperience visible={arrive} plate={trip.plate} driverName={trip.driverName} country={user.country}
+        onClose={() => setArrive(false)}
+        onPublish={async (e) => {
+          // Primero la reseña: si falla, el viaje sigue abierto y la vista muestra el error.
+          await addReview({ plate: trip.plate, driverId: trip.driverId, tripId: trip.id, type: e.type, stars: e.stars, text: e.text, tags: e.tags, anon: e.anon, author: e.anon ? "" : user.name.split(" ")[0] });
+          finish();
+        }} />
       <Sheet visible={cancel} title="Apagar alerta" onClose={() => setCancel(false)}>
         <Text className="mb-4 font-sans text-[15px] text-ink2">Solo tú puedes apagarla. Usa tu rostro o huella.</Text>
         <BiometricButton title="Confirmar con biometría" reason="Apagar alerta" onSuccess={() => { setAlert(false); setCancel(false); }} />

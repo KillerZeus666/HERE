@@ -27,7 +27,7 @@ export default function Home() {
       </View>
       <SectionTitle title="Viajes activos" />
       <View className="px-5">
-        {trips.map((t) => <ActiveTripCard key={t.id} trip={t} watching={watching.includes(t.id)} onWatch={() => toggleWatch(t.id)} />)}
+        {trips.map((t) => <ActiveTripCard key={t.id} trip={t} watching={watching.includes(t.id)} onWatch={() => toggleWatch(t.id)} onOpen={() => router.push({ pathname: "/trip/[id]", params: { id: t.id } })} />)}
         {!trips.length ? <Text className="py-4 text-center font-sans text-[14px] text-ink2">Nadie de tu red está viajando ahora.</Text> : null}
       </View>
       <SectionTitle title="Actividad reciente" />

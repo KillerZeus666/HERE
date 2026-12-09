@@ -4,9 +4,9 @@ import { Card, Plate, PlatformChip, StatusBadge } from "@/components/ui";
 import type { NetworkTrip } from "@/lib/types";
 import { colors } from "@/lib/theme";
 
-export function ActiveTripCard({ trip, watching, onWatch }: { trip: NetworkTrip; watching?: boolean; onWatch?: () => void }) {
+export function ActiveTripCard({ trip, watching, onWatch, onOpen }: { trip: NetworkTrip; watching?: boolean; onWatch?: () => void; onOpen?: () => void }) {
   return (
-    <Card className="mb-3">
+    <Card className="mb-3" onPress={onOpen}>
       <View className="flex-row items-center justify-between">
         <Text className="font-sansBold text-[16px] text-ink dark:text-night-text">{trip.who}</Text>
         <StatusBadge status={trip.status} />

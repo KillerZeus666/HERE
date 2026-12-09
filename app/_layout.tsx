@@ -43,6 +43,7 @@ export default function RootLayout() {
           <Stack.Screen name="(auth)" />
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="trip/share" options={{ presentation: "modal" }} />
+          <Stack.Screen name="trip/[id]" />
           <Stack.Screen name="driver/[plate]" />
           <Stack.Screen name="contact/[id]" />
           <Stack.Screen name="auth-callback" />

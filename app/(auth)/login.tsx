@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Text, View } from "react-native";
+import { router } from "expo-router";
 import { BiometricButton } from "@/components/auth";
-import { Avatar, BackButton, Button, Input, Logo, Screen, ScreenHeader } from "@/components/ui";
+import { Avatar, Button, Input, Logo, Screen, ScreenHeader } from "@/components/ui";
 import { useApp } from "@/lib/store";
 
 /**
@@ -10,16 +11,20 @@ import { useApp } from "@/lib/store";
  * AuthGate la lleva a la app o a la verificación al entrar.
  */
 export default function Login() {
-  const { user, hasSession, signIn } = useApp();
+  const { user, hasSession, signIn, signOut } = useApp();
+  // Olvida la sesión guardada (y su bloqueo biométrico) y muestra el ingreso por correo.
+  const useEmail = () => { void signOut().then(() => router.replace("/(auth)/login")); };
   if (hasSession) return (
     <Screen scroll={false} className="justify-between px-6 pb-6" edges={["top", "bottom"]}>
-      <View className="flex-row items-center justify-between"><BackButton /><Logo size={20} /></View>
+      {/* Sin BackButton: tras el bloqueo no hay pantalla a la que volver. */}
+      <View className="flex-row items-center justify-end"><Logo size={20} /></View>
       <View className="items-center">
         <Avatar name={user.name || "HERE"} uri={user.photoUri} size={96} verified={user.verified} />
         <Text className="mt-4 font-display text-[26px] text-ink dark:text-night-text">Hola{user.name ? `, ${user.name.split(" ")[0]}` : ""}</Text>
-        <Text className="mt-1 text-center font-sans text-[15px] text-ink2">Para proteger tu cuenta solo entras con tu rostro o tu huella. Nunca con códigos SMS.</Text>
+        <Text className="mt-1 text-center font-sans text-[15px] text-ink2">Para proteger tu cuenta entras con tu rostro, tu huella o el código de tu celular. Nunca con códigos SMS.</Text>
       </View>
-      <BiometricButton onSuccess={signIn} />
+      {/* Si falla o se cancela, BiometricButton muestra "Iniciar sesión con correo". */}
+      <BiometricButton onSuccess={signIn} onUseEmail={useEmail} />
     </Screen>
   );
   return <EmailLogin />;

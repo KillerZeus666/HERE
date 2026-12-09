@@ -1,7 +1,7 @@
 import { Alert, Linking, Switch, Text, View } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { MessageCircle, Trash2 } from "lucide-react-native";
-import { Avatar, BackButton, Button, Card, Input, Screen, SectionTitle, Segmented } from "@/components/ui";
+import { Avatar, BackButton, Button, Card, Input, Screen, SectionTitle, Segmented, goBack } from "@/components/ui";
 import { COUNTRIES } from "@/lib/plates";
 import { useApp } from "@/lib/store";
 import { colors } from "@/lib/theme";
@@ -48,7 +48,7 @@ export default function ContactProfile() {
       <SectionTitle title="Palabra clave" />
       <View className="px-5"><Input value={c.keyword} onChangeText={(keyword) => set({ keyword })} placeholder="Ej: girasol" hint="Si la escribes en el chat, ella sabe que necesitas ayuda." /></View>
       <View className="mt-6 px-5">
-        <Button variant="danger" title="Quitar del círculo" icon={Trash2} onPress={() => Alert.alert("Quitar contacto", `¿Quitar a ${c.name}?`, [{ text: "Cancelar" }, { text: "Quitar", style: "destructive", onPress: () => { removeContact(c.id); router.back(); } }])} />
+        <Button variant="danger" title="Quitar del círculo" icon={Trash2} onPress={() => Alert.alert("Quitar contacto", `¿Quitar a ${c.name}?`, [{ text: "Cancelar" }, { text: "Quitar", style: "destructive", onPress: () => { removeContact(c.id); goBack("/(tabs)/profile"); } }])} />
       </View>
     </Screen>
   );

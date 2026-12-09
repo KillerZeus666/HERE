@@ -5,6 +5,12 @@ export type Visibility = "circle" | "net" | "both";
 export type TripStatus = "route" | "ok" | "alert";
 export type VerificationStatus = "pending" | "in_review" | "approved" | "rejected";
 
+export interface LatLng { lat: number; lng: number }
+/** Lugar elegido del autocompletado o fijado con el pin. */
+export interface Place extends LatLng { label: string }
+/** Posición en vivo (GPS local o última guardada en Supabase). */
+export interface Position extends LatLng { accuracy?: number | null; at: number }
+
 export interface Driver {
   id: string;
   plate: string;
@@ -87,6 +93,9 @@ export interface Trip {
   vehicleType: VehicleType;
   from: string;
   to: string;
+  /** Coordenadas de origen/destino (los viajes anteriores a los mapas no las tienen). */
+  fromCoords?: LatLng;
+  toCoords?: LatLng;
   visibility: Visibility;
   notify: boolean;
   link?: string;
