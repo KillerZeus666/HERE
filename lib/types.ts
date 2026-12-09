@@ -40,9 +40,25 @@ export interface Review {
   tags: string[];
 }
 
+/** Mujer que acompaña un viaje (nombre corto y su foto o avatar). */
+export interface Companion { name: string; avatar?: string }
+
 export interface NetworkTrip {
   id: string;
   who: string;
+  /** Foto (URL pública) o avatar ilustrado ("here-avatar:v1:…") de la dueña del viaje. */
+  whoAvatar?: string;
+  whoVerified: boolean;
+  /** Minutos desde que salió. */
+  startedMin: number;
+  /** Minutos que faltan (estimado). */
+  etaMin: number;
+  /** Hora estimada de llegada, "21:58". */
+  arrival: string;
+  /** Promedio de estrellas del conductor (null si aún no tiene testimonios). */
+  rating: number | null;
+  /** Primeras acompañantes (máx. 4) para el avatar stack. */
+  companions: Companion[];
   from: string;
   to: string;
   platform: PlatformName;
@@ -110,5 +126,6 @@ export interface UserProfile {
   country: CountryCode;
   verified: boolean;
   verificationStatus: VerificationStatus;
-  photoUri?: string;
+  /** Foto (URL pública del bucket avatars) o avatar ilustrado ("here-avatar:v1:…"). */
+  avatarUrl?: string;
 }

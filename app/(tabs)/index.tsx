@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Plus } from "lucide-react-native";
+import { AvatarEditorSheet } from "@/components/profile";
 import { ActiveTripCard } from "@/components/trips";
 import { Avatar, Card, Logo, Plate, Screen, SectionTitle, Tag } from "@/components/ui";
 import { useApp } from "@/lib/store";
@@ -8,12 +10,14 @@ import { useApp } from "@/lib/store";
 /** Inicio: viajes activos de la red + actividad reciente de placas. */
 export default function Home() {
   const { user, trip, watching, toggleWatch, networkTrips: trips, activity } = useApp();
+  const [editingAvatar, setEditingAvatar] = useState(false);
+  const active = trips.filter((t) => t.status !== "ok").length;
 
   return (
     <Screen>
       <View className="flex-row items-center justify-between px-5 pt-2">
         <Logo size={20} />
-        <Avatar name={user.name} uri={user.photoUri} size={40} verified onPress={() => router.push("/(tabs)/profile")} />
+        <Avatar name={user.name} uri={user.avatarUrl} size={40} verified={user.verified} ring accessibilityLabel="Editar foto o avatar" onPress={() => setEditingAvatar(true)} />
       </View>
       <View className="px-5">
         <Text className="mt-5 font-display text-[26px] text-ink dark:text-night-text">Hola, {user.name.split(" ")[0]}</Text>
@@ -25,7 +29,7 @@ export default function Home() {
           </View>
         </Pressable>
       </View>
-      <SectionTitle title="Viajes activos" />
+      <SectionTitle title="Viajes activos en la red" right={<Text className="font-sansSemi text-[13px] text-brandInk">{active} {active === 1 ? "viaje" : "viajes"}</Text>} />
       <View className="px-5">
         {trips.map((t) => <ActiveTripCard key={t.id} trip={t} watching={watching.includes(t.id)} onWatch={() => toggleWatch(t.id)} onOpen={() => router.push({ pathname: "/trip/[id]", params: { id: t.id } })} />)}
         {!trips.length ? <Text className="py-4 text-center font-sans text-[14px] text-ink2">Nadie de tu red está viajando ahora.</Text> : null}
@@ -41,6 +45,7 @@ export default function Home() {
           </Card>
         ))}
       </View>
+      <AvatarEditorSheet visible={editingAvatar} onClose={() => setEditingAvatar(false)} />
     </Screen>
   );
 }

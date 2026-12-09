@@ -41,6 +41,8 @@ interface AppState {
   updateUser: (u: Partial<UserProfile>) => void;
   refreshProfile: () => Promise<UserProfile | null>;
   submitVerification: (photos: { front: string; back: string; selfie: string }) => Promise<void>;
+  /** Guarda en Supabase una foto (base64, ya recortada 1:1) o un avatar ilustrado ("here-avatar:v1:…"). */
+  setAvatar: (a: { kind: "photo"; base64: string; mime?: string } | { kind: "preset"; code: string }) => Promise<void>;
   refresh: () => Promise<void>;
   loadReviews: (driverId: string) => Promise<void>;
   startTrip: (t: Draft) => Promise<void>;
@@ -217,6 +219,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await refreshProfile();
   }, [uid, refreshProfile]);
 
+  const setAvatar = useCallback<AppState["setAvatar"]>(async (a) => {
+    if (!uid) throw new Error("Tu sesión expiró. Vuelve a entrar.");
+    const url = a.kind === "photo" ? await api.uploadAvatarPhoto(uid, a.base64, a.mime) : a.code;
+    await api.saveAvatar(uid, url);
+    setUser((u) => ({ ...u, avatarUrl: url }));
+    // Su cara también aparece en "la acompañan" de los viajes que sigue.
+    if (watching.length) loadNetwork().catch(() => {});
+  }, [uid, watching.length, loadNetwork]);
+
   const loadReviews = useCallback(async (driverId: string) => {
     const list = await api.fetchReviews(driverId);
     setReviews((rs) => [...rs.filter((r) => r.driverId !== driverId), ...list]);
@@ -284,7 +295,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<AppState>(() => ({
     ready, hasSession: !!session, unlocked, profileLoaded, signedIn, user, drivers, reviews, activity, networkTrips, contacts, trip, myPosition, watching, authRedirect,
-    sendCode, verifyCode, signOut, refreshProfile, submitVerification, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, updateContact,
+    sendCode, verifyCode, signOut, refreshProfile, submitVerification, setAvatar, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, updateContact,
     signIn: () => setUnlocked(true),
     setCountry: (c) => setUser((u) => ({ ...u, country: c })),
     updateUser: (p) => setUser((u) => ({ ...u, ...p })),
@@ -301,7 +312,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       api.setWatching(id, on, uid).catch((e) => { setWatchingIds((w) => (on ? w.filter((x) => x !== id) : [...w, id])); fail("No pudimos actualizar")(e); });
     },
   }), [ready, session, unlocked, profileLoaded, signedIn, user, drivers, reviews, activity, networkTrips, contacts, trip, myPosition, watching, authRedirect,
-    sendCode, verifyCode, signOut, refreshProfile, submitVerification, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, updateContact, uid]);
+    sendCode, verifyCode, signOut, refreshProfile, submitVerification, setAvatar, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, updateContact, uid]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -10,6 +10,8 @@ Las migraciones de `migrations/` ya están aplicadas y registradas en el proyect
 | `storage_realtime` | Bucket privado `verification-docs` y publicación de Realtime |
 | `seed_demo` | 7 conductores y 10 reseñas de demostración (5 autoras que no pueden iniciar sesión) |
 | `harden_api_surface` | Mueve las funciones internas al esquema `private` (fuera de la API) y deja las vistas como `security_invoker` |
+| `trip_geo` | Coordenadas de origen/destino y `trip_positions` (posición en vivo solo para dueña, círculo y acompañantes) |
+| `avatars_trip_cards` | `profiles.avatar_url`, bucket público `avatars` (`{uid}/…`, escribe solo la dueña) y `network_trips` con avatar, calificación del conductor, duración estimada y caras de acompañantes |
 
 ## Aprobar a una usuaria (cédula + selfie)
 

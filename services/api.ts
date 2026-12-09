@@ -12,7 +12,7 @@ const ok = <T,>({ data, error }: { data: T; error: unknown }): T => {
 };
 
 // ───────────────────────────────────────────── filas de la base
-interface ProfileRow { id: string; full_name: string; phone: string | null; email: string | null; country: CountryCode; verification_status: UserProfile["verificationStatus"] }
+interface ProfileRow { id: string; full_name: string; phone: string | null; email: string | null; country: CountryCode; verification_status: UserProfile["verificationStatus"]; avatar_url: string | null }
 interface DriverRow { id: string; plate: string; name: string; platform: PlatformName; vehicle_type: VehicleType; vehicle: string; dist: number[]; alerts: number; since: string; last_activity_at: string; tags: Record<string, number> }
 interface FeedRow { id: string; driver_id: string; plate: string; kind: "rec" | "rep"; stars: number; text: string; tags: string[]; anonymous: boolean; author_name: string | null; created_at: string }
 interface TripRow {
@@ -21,13 +21,17 @@ interface TripRow {
   origin_lat: number | null; origin_lng: number | null; dest_lat: number | null; dest_lng: number | null;
 }
 interface PositionRow { trip_id: string; current_lat: number; current_lng: number; current_accuracy: number | null; updated_at: string }
-interface NetTripRow { id: string; who: string; origin: string; destination: string; platform: PlatformName; plate: string; status: "route" | "ok" | "alert"; started_at: string; ended_at: string | null; watchers: number; is_watching: boolean }
+interface NetTripRow {
+  id: string; who: string; who_avatar: string | null; who_verified: boolean; origin: string; destination: string; platform: PlatformName; plate: string;
+  status: "route" | "ok" | "alert"; started_at: string; ended_at: string | null; driver_rating: number | string | null; eta_total_min: number | null;
+  watchers: number; is_watching: boolean; watcher_faces: { name: string; avatar: string | null }[] | null;
+}
 interface ContactRow { id: string; name: string; relation: string; phone: string; contact_user_id: string | null; role: Contact["role"]; auto_notify: boolean; checkin: boolean; night_only: boolean; battery: boolean; keyword: string; trips_count: number; alerts_count: number; avg_response_secs: number | null }
 
 // ───────────────────────────────────────────── mapeos al modelo de la UI
 const toProfile = (p: ProfileRow): UserProfile => ({
   name: p.full_name, phone: p.phone ?? "", email: p.email ?? "", country: p.country,
-  verified: p.verification_status === "approved", verificationStatus: p.verification_status,
+  verified: p.verification_status === "approved", verificationStatus: p.verification_status, avatarUrl: p.avatar_url ?? undefined,
 });
 
 const toDriver = (d: DriverRow): Driver => ({
@@ -90,13 +94,35 @@ export async function fetchProfile(userId: string): Promise<UserProfile | null> 
   return row ? toProfile(row) : null;
 }
 
-export async function updateProfile(userId: string, p: Partial<Pick<UserProfile, "name" | "phone" | "email" | "country">>) {
+export async function updateProfile(userId: string, p: Partial<Pick<UserProfile, "name" | "phone" | "email" | "country" | "avatarUrl">>) {
   const m: Record<string, unknown> = {};
   if (p.name !== undefined) m.full_name = p.name;
   if (p.phone !== undefined) m.phone = p.phone;
   if (p.email !== undefined) m.email = p.email;
   if (p.country !== undefined) m.country = p.country;
+  if (p.avatarUrl !== undefined) m.avatar_url = p.avatarUrl || null;
   ok(await supabase.from("profiles").update(m).eq("id", userId));
+}
+
+// ───────────────────────────────────────────── foto de perfil / avatar
+const AVATAR_EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+
+/** Sube la foto (ya recortada 1:1) a avatars/{uid}/ y devuelve su URL pública. Nombre nuevo cada vez: evita la caché vieja. */
+export async function uploadAvatarPhoto(userId: string, base64: string, mime = "image/jpeg") {
+  const type = AVATAR_EXT[mime] ? mime : "image/jpeg";
+  const path = `${userId}/avatar-${Date.now()}.${AVATAR_EXT[type]}`;
+  ok(await supabase.storage.from("avatars").upload(path, base64ToBytes(base64), { contentType: type, upsert: true }));
+  return supabase.storage.from("avatars").getPublicUrl(path).data.publicUrl;
+}
+
+/** Guarda la foto o avatar en el perfil y borra las fotos anteriores de su carpeta. */
+export async function saveAvatar(userId: string, avatarUrl: string) {
+  await updateProfile(userId, { avatarUrl });
+  try {
+    const files = ok(await supabase.storage.from("avatars").list(userId, { limit: 100 })) ?? [];
+    const stale = files.map((f) => `${userId}/${f.name}`).filter((path) => !avatarUrl.endsWith(path));
+    if (stale.length) await supabase.storage.from("avatars").remove(stale);
+  } catch { /* limpiar es opcional */ }
 }
 
 // ───────────────────────────────────────────── verificación de identidad
@@ -155,11 +181,18 @@ export async function fetchNetworkTrips(): Promise<{ trips: NetworkTrip[]; watch
   const trips = rows.map((t): NetworkTrip => {
     const done = t.status === "ok";
     const mins = minutesSince(t.started_at);
+    // Sin coordenadas no hay distancia: 25 min es un trayecto urbano típico. Si ya pasó el estimado, quedan "1 min".
+    const total = Math.max(t.eta_total_min ?? 25, mins + 1);
+    const arrival = done && t.ended_at ? t.ended_at : new Date(Date.parse(t.started_at) + total * 60_000).toISOString();
     return {
-      id: t.id, who: t.who, from: t.origin, to: t.destination, platform: t.platform, plate: t.plate, status: t.status,
+      id: t.id, who: t.who, whoAvatar: t.who_avatar ?? undefined, whoVerified: t.who_verified,
+      from: t.origin, to: t.destination, platform: t.platform, plate: t.plate, status: t.status,
       eta: done && t.ended_at ? clock(t.ended_at) : "", at: clock(t.started_at),
+      startedMin: mins, etaMin: done ? 0 : total - mins, arrival: clock(arrival),
+      rating: t.driver_rating == null ? null : Number(t.driver_rating),
+      companions: (t.watcher_faces ?? []).map((f) => ({ name: f.name, avatar: f.avatar ?? undefined })),
       watch: Math.max(0, t.watchers - (t.is_watching ? 1 : 0)),
-      progress: done ? 1 : Math.min(0.95, (mins * 60) / 1200),
+      progress: done ? 1 : Math.min(0.95, mins / total),
       left: done && t.ended_at ? `Llegó a las ${clock(t.ended_at)}` : `Salió hace ${mins} min`,
     };
   });

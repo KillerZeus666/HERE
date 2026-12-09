@@ -3,6 +3,7 @@ export * from "./Badge";
 export * from "./Button";
 export * from "./Card";
 export * from "./Header";
+export * from "./IllustratedAvatar";
 export * from "./Input";
 export * from "./Logo";
 export * from "./Plate";

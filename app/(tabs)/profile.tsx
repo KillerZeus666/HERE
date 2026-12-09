@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Linking, Pressable, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useColorScheme } from "nativewind";
-import { ChevronRight, FileText, LogOut, Plus, Shield } from "lucide-react-native";
+import { Camera, ChevronRight, FileText, LogOut, Plus, Shield } from "lucide-react-native";
+import { AvatarEditorSheet } from "@/components/profile";
 import { Avatar, Badge, Button, Card, Input, Screen, SectionTitle, Segmented, Sheet, VerifiedBadge } from "@/components/ui";
 import { COUNTRIES } from "@/lib/plates";
 import { useApp } from "@/lib/store";
@@ -14,12 +15,17 @@ export default function Profile() {
   const { colorScheme, setColorScheme } = useColorScheme();
   const [mode, setMode] = useState<"light" | "dark" | "system">("system");
   const [adding, setAdding] = useState(false);
+  const [editingAvatar, setEditingAvatar] = useState(false);
   const [n, setN] = useState(""); const [rel, setRel] = useState(""); const [ph, setPh] = useState("");
 
   return (
     <Screen>
       <View className="mx-5 mt-2 items-center rounded-sheet bg-brand px-5 pb-6 pt-8">
-        <Avatar name={user.name} uri={user.photoUri} size={88} verified={user.verified} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Editar foto o avatar" onPress={() => setEditingAvatar(true)} className="active:opacity-85">
+          <Avatar name={user.name} uri={user.avatarUrl} size={88} verified={user.verified} />
+          <View className="absolute -left-1 bottom-0 h-8 w-8 items-center justify-center rounded-full border-2 border-brand bg-white"><Camera size={15} color={colors.brandInk} /></View>
+        </Pressable>
+        <Pressable onPress={() => setEditingAvatar(true)} hitSlop={8}><Text className="mt-2 font-sansSemi text-[13px] text-white underline">Editar foto o avatar</Text></Pressable>
         <Text className="mt-3 font-display text-[24px] text-white">{user.name}</Text>
         <Text className="font-sans text-[14px] text-white/85">{COUNTRIES[user.country].dial} {user.phone}</Text>
         {user.verified ? <View className="mt-3"><VerifiedBadge /></View> : null}
@@ -69,6 +75,7 @@ export default function Profile() {
           <Input label="WhatsApp" value={ph} onChangeText={setPh} keyboardType="phone-pad" />
         </View>
       </Sheet>
+      <AvatarEditorSheet visible={editingAvatar} onClose={() => setEditingAvatar(false)} />
     </Screen>
   );
 }

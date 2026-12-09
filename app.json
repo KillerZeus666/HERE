@@ -43,7 +43,14 @@
           "locationWhenInUsePermission": "HERE comparte tu ubicación con tu círculo solo mientras tienes un viaje activo."
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "HERE usa tus fotos para que elijas tu foto de perfil.",
+          "cameraPermission": "HERE usa la cámara para tomar tu foto de perfil y verificar tu identidad."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

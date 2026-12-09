@@ -19,7 +19,7 @@ export default function Login() {
       {/* Sin BackButton: tras el bloqueo no hay pantalla a la que volver. */}
       <View className="flex-row items-center justify-end"><Logo size={20} /></View>
       <View className="items-center">
-        <Avatar name={user.name || "HERE"} uri={user.photoUri} size={96} verified={user.verified} />
+        <Avatar name={user.name || "HERE"} uri={user.avatarUrl} size={96} verified={user.verified} />
         <Text className="mt-4 font-display text-[26px] text-ink dark:text-night-text">Hola{user.name ? `, ${user.name.split(" ")[0]}` : ""}</Text>
         <Text className="mt-1 text-center font-sans text-[15px] text-ink2">Para proteger tu cuenta entras con tu rostro, tu huella o el código de tu celular. Nunca con códigos SMS.</Text>
       </View>
