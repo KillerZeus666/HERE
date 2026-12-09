@@ -12,3 +12,4 @@ export * from "./Screen";
 export * from "./Segmented";
 export * from "./Sheet";
 export * from "./Stars";
+export * from "./VehicleIllustration";

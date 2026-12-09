@@ -1,7 +1,6 @@
 import { Text, View } from "react-native";
 import { AlertTriangle, Star } from "lucide-react-native";
-import { Card, Plate, PlatformChip } from "@/components/ui";
-import { VehicleArt } from "./VehicleArt";
+import { Card, Plate, PlatformChip, VehicleIllustration, vehicleTypeOf } from "@/components/ui";
 import { fmtRating, rating, totalReviews } from "@/lib/rating";
 import { colors } from "@/lib/theme";
 import type { Driver } from "@/lib/types";
@@ -10,7 +9,7 @@ export function DriverCard({ driver, onPress }: { driver: Driver; onPress?: () =
   const flagged = driver.alerts >= 3;
   return (
     <Card onPress={onPress} accessibilityLabel={`Placa ${driver.plate}, ${driver.vehicle}${flagged ? `, ${driver.alerts} alertas` : ""}`} tone={flagged ? "alert" : "default"} className="mb-3 flex-row items-center gap-3">
-      <View className="h-14 w-16 items-center justify-center rounded-2xl bg-canvas dark:bg-night-bg"><VehicleArt vehicle={driver.vehicle} moto={driver.type === "moto"} size={48} /></View>
+      <View className="h-14 w-16 items-center justify-center rounded-2xl bg-canvas dark:bg-night-bg"><VehicleIllustration type={vehicleTypeOf(driver.plate, driver.type)} width={54} /></View>
       <View className="flex-1">
         <View className="flex-row items-center gap-2"><Plate plate={driver.plate} size="sm" /><PlatformChip platform={driver.platform} /></View>
         <Text numberOfLines={1} className="mt-1.5 font-sansBold text-[15px] text-ink dark:text-night-text">{driver.name}</Text>

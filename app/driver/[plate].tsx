@@ -4,8 +4,8 @@ import { useLocalSearchParams } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AlertTriangle, ChevronLeft, EyeOff, MessageSquareText, Plus, ShieldAlert, ShieldCheck, Sparkles, Star } from "lucide-react-native";
-import { ReviewForm, VehicleArt } from "@/components/drivers";
-import { AvatarFace, goBack, Sheet, VerifiedSeal } from "@/components/ui";
+import { ReviewForm } from "@/components/drivers";
+import { AvatarFace, goBack, Sheet, VehicleIllustration, vehicleTypeOf, VerifiedSeal } from "@/components/ui";
 import { tap } from "@/lib/haptics";
 import { COUNTRIES, plateCheck, rawOf } from "@/lib/plates";
 import { fmtRating, rating, totalReviews } from "@/lib/rating";
@@ -50,7 +50,7 @@ export default function DriverDetail() {
   const driverId = d?.id;
   useEffect(() => { if (driverId) loadReviews(driverId).catch(() => {}); }, [driverId, loadReviews]);
 
-  const type: VehicleType = d?.type ?? mine?.vehicleType ?? "car";
+  const type: VehicleType = vehicleTypeOf(d?.plate ?? param, d?.type ?? mine?.vehicleType);
   const platform: PlatformName = d?.platform ?? mine?.platform ?? net?.platform ?? "Taxi";
   const tripName = mine?.driverName.trim() || undefined;
   const name = d && d.name !== "Sin nombre" ? d.name : tripName ?? "Conductor sin registro previo";
@@ -94,7 +94,7 @@ export default function DriverDetail() {
           style={{ paddingTop: insets.top + 8, paddingBottom: 22, paddingHorizontal: 20 }}>
           <View className="flex-row">{back}</View>
           <View className="items-center">
-            <VehicleArt vehicle={d?.vehicle ?? ""} moto={type === "moto"} size={230} road />
+            <VehicleIllustration type={type} variant="hero" width={240} />
             <View className="-mt-1"><HeroPlate plate={shown} country={user.country} moto={type === "moto"} /></View>
 
             <Text accessibilityRole="header" className="mt-4 text-center font-display text-[23px] leading-[29px] text-[#111827] dark:text-night-text">{name}</Text>
