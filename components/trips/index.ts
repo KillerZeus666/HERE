@@ -4,6 +4,7 @@ export * from "./MapPickerModal";
 export * from "./PlaceInput";
 export * from "./SOSButton";
 export * from "./ShareTripForm";
+export * from "./TripDetail";
 export * from "./TripExperience";
 export * from "./TripMap";
 export * from "./TripMonitor";

@@ -5,7 +5,7 @@
 import { rawOf } from "@/lib/plates";
 import { supabase } from "@/lib/supabase";
 import { ago, clock, minutesSince, monthYear, responseTime, reviewDate } from "@/lib/time";
-import type { Activity, Contact, CountryCode, Driver, NetworkTrip, PlatformName, Position, Review, Trip, UserProfile, VehicleType, Visibility } from "@/lib/types";
+import type { Activity, AppNotification, Contact, CountryCode, Driver, NetworkTrip, PlatformName, Position, Review, Trip, TripCompanion, UserProfile, VehicleType, Visibility } from "@/lib/types";
 
 const ok = <T,>({ data, error }: { data: T; error: unknown }): T => {
   if (error) throw error;
@@ -17,7 +17,7 @@ interface ProfileRow { id: string; full_name: string; phone: string | null; emai
 interface DriverRow { id: string; plate: string; name: string; platform: PlatformName; vehicle_type: VehicleType; vehicle: string; dist: number[]; alerts: number; trips?: number; since: string; last_activity_at: string; tags: Record<string, number> }
 interface FeedRow { id: string; driver_id: string; plate: string; kind: "rec" | "rep"; stars: number; text: string; tags: string[]; anonymous: boolean; author_name: string | null; created_at: string }
 interface TripRow {
-  id: string; driver_id: string | null; plate: string; driver_name: string; platform: PlatformName; vehicle_type: VehicleType; origin: string; destination: string;
+  id: string; user_id: string; driver_id: string | null; plate: string; driver_name: string; platform: PlatformName; vehicle_type: VehicleType; origin: string; destination: string;
   visibility: Visibility; notify: boolean; share_link: string | null; status: string; started_at: string;
   origin_lat: number | null; origin_lng: number | null; dest_lat: number | null; dest_lng: number | null;
 }
@@ -51,11 +51,11 @@ const toTrip = (t: TripRow): Trip => ({
   vehicleType: t.vehicle_type, from: t.origin, to: t.destination, visibility: t.visibility, notify: t.notify,
   fromCoords: t.origin_lat != null && t.origin_lng != null ? { lat: t.origin_lat, lng: t.origin_lng } : undefined,
   toCoords: t.dest_lat != null && t.dest_lng != null ? { lat: t.dest_lat, lng: t.dest_lng } : undefined,
-  link: t.share_link ?? undefined, startedAt: Date.parse(t.started_at), alert: t.status === "alert",
+  link: t.share_link ?? undefined, startedAt: Date.parse(t.started_at), alert: t.status === "alert", ownerId: t.user_id,
 });
 
 const toContact = (c: ContactRow): Contact => ({
-  id: c.id, name: c.name, rel: c.relation, phone: c.phone, isHereUser: !!c.contact_user_id, autoNotify: c.auto_notify,
+  id: c.id, name: c.name, rel: c.relation, phone: c.phone, isHereUser: !!c.contact_user_id, userId: c.contact_user_id ?? undefined, autoNotify: c.auto_notify,
   role: c.role, checkin: c.checkin, nightOnly: c.night_only, battery: c.battery, keyword: c.keyword,
   trips: c.trips_count, alerts: c.alerts_count, responds: responseTime(c.avg_response_secs),
 });
@@ -185,8 +185,11 @@ export async function postReview(r: { driverId: string; tripId?: string; type: "
   }));
 }
 
+/** "Actividad reciente" muestra solo los últimos 6, del más reciente al más antiguo. */
+export const ACTIVITY_LIMIT = 6;
+
 export async function fetchActivity(country: CountryCode): Promise<Activity[]> {
-  const rows = ok(await supabase.from("reviews_feed").select("*").eq("country", country).order("created_at", { ascending: false }).limit(10).returns<FeedRow[]>());
+  const rows = ok(await supabase.from("reviews_feed").select("*").eq("country", country).order("created_at", { ascending: false }).limit(ACTIVITY_LIMIT).returns<FeedRow[]>());
   return (rows ?? []).map((r) => ({
     id: r.id, plate: r.plate, kind: r.kind, quote: r.text, stars: r.stars,
     tag: r.tags[0] ?? (r.kind === "rep" ? "Reporte" : "Recomendación"),
@@ -217,6 +220,28 @@ export async function fetchNetworkTrips(): Promise<{ trips: NetworkTrip[]; watch
     };
   });
   return { trips, watching: rows.filter((t) => t.is_watching && t.status !== "ok").map((t) => t.id) };
+}
+
+interface CompanionRow { user_id: string; name: string; avatar: string | null; verified: boolean; since: string }
+
+/** Quiénes acompañan el viaje (dueña y quien puede verlo). Vacío si la base aún no tiene la migración 20261213000001. */
+export async function fetchTripCompanions(tripId: string): Promise<TripCompanion[]> {
+  const { data, error } = await supabase.rpc("trip_companions", { p_trip: tripId });
+  if (error) {
+    if ((error as { code?: string }).code === "PGRST202") return [];
+    throw error;
+  }
+  return ((data ?? []) as CompanionRow[]).map((r) => ({ userId: r.user_id, name: r.name, avatar: r.avatar ?? undefined, verified: r.verified, since: Date.parse(r.since) }));
+}
+
+/** Cambios del viaje y de sus acompañantes en vivo. Las bajas (DELETE) no se filtran por viaje en Realtime: se recarga igual. */
+export function subscribeTrip(tripId: string, onChange: () => void) {
+  const ch = supabase.channel(`trip:${tripId}:${Math.random().toString(36).slice(2, 8)}`)
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "trips", filter: `id=eq.${tripId}` }, onChange)
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "trip_watchers", filter: `trip_id=eq.${tripId}` }, onChange)
+    .on("postgres_changes", { event: "DELETE", schema: "public", table: "trip_watchers" }, onChange)
+    .subscribe();
+  return () => { void supabase.removeChannel(ch); };
 }
 
 export async function setWatching(tripId: string, on: boolean, userId: string) {
@@ -286,6 +311,46 @@ export async function resolveAlert(tripId: string) {
 
 export async function confirmArrival(tripId: string) {
   ok(await supabase.from("trips").update({ status: "ok", ended_at: new Date().toISOString() }).eq("id", tripId));
+}
+
+// ───────────────────────────────────────────── notificaciones
+interface NotificationRow {
+  id: string; kind: AppNotification["kind"]; title: string; body: string; actor_name: string | null; actor_avatar: string | null;
+  trip_id: string | null; read_at: string | null; created_at: string;
+}
+const toNotification = (n: NotificationRow): AppNotification => ({
+  id: n.id, kind: n.kind, title: n.title, body: n.body, actorName: n.actor_name ?? undefined, actorAvatar: n.actor_avatar ?? undefined,
+  tripId: n.trip_id ?? undefined, read: !!n.read_at, at: Date.parse(n.created_at),
+});
+
+/** Error de "la tabla no existe" (falta la migración): la app sigue con la bandeja local. */
+export const isMissingTable = (e: unknown) => {
+  const code = (e as { code?: string } | null)?.code;
+  return code === "PGRST205" || code === "42P01";
+};
+
+export async function fetchNotifications(): Promise<AppNotification[]> {
+  const rows = ok(await supabase.from("notifications").select("*").order("created_at", { ascending: false }).limit(50).returns<NotificationRow[]>());
+  return (rows ?? []).map(toNotification);
+}
+
+export async function markNotificationsRead(ids: string[]) {
+  if (ids.length) ok(await supabase.from("notifications").update({ read_at: new Date().toISOString() }).in("id", ids));
+}
+
+export async function deleteNotification(id: string) {
+  ok(await supabase.from("notifications").delete().eq("id", id));
+}
+
+export async function clearNotifications(userId: string) {
+  ok(await supabase.from("notifications").delete().eq("user_id", userId));
+}
+
+export function subscribeNotifications(userId: string, onChange: () => void) {
+  const ch = supabase.channel(`notifications:${userId}`)
+    .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` }, onChange)
+    .subscribe();
+  return () => { void supabase.removeChannel(ch); };
 }
 
 // ───────────────────────────────────────────── círculo de confianza

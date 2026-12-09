@@ -5,7 +5,8 @@ import * as Location from "expo-location";
 import type { Session } from "@supabase/supabase-js";
 import { sessionFromUrl, supabase } from "./supabase";
 import { COUNTRIES, rawOf } from "./plates";
-import type { Activity, Contact, CountryCode, Driver, NetworkTrip, PlatformName, Position, Review, Trip, UserProfile, VehicleType } from "./types";
+import { useNotifications } from "./notifications";
+import type { Activity, AppNotification, Contact, CountryCode, Driver, NetworkTrip, PlatformName, Position, Review, Trip, UserProfile, VehicleType } from "./types";
 import * as api from "@/services/api";
 
 type Draft = Omit<Trip, "id" | "startedAt" | "alert">;
@@ -22,6 +23,8 @@ interface AppState {
   /** Perfil cargado desde la base (false mientras carga). */
   profileLoaded: boolean;
   signedIn: boolean;
+  /** id de la usuaria en Supabase (null sin sesión). */
+  userId: string | null;
   user: UserProfile;
   drivers: Driver[];
   reviews: Review[];
@@ -56,6 +59,12 @@ interface AppState {
   updateContact: (id: string, patch: Partial<Contact>) => void;
   removeContact: (id: string) => void;
   toggleWatch: (tripId: string) => void;
+  /** Bandeja de la campana (más reciente primero). */
+  notifications: AppNotification[];
+  unreadCount: number;
+  markNotificationsRead: () => void;
+  removeNotification: (id: string) => void;
+  clearNotifications: () => void;
 }
 
 const EMPTY_USER: UserProfile = { name: "", phone: "", email: "", country: "CO", verified: false, verificationStatus: "pending" };
@@ -151,6 +160,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const every = setInterval(soon, 60_000); // refresca "Salió hace N min"
     return () => { clearTimeout(timer); clearInterval(every); void supabase.removeChannel(ch); };
   }, [live, refresh, loadNetwork]);
+
+  const notif = useNotifications(uid, live, networkTrips);
 
   // ── GPS durante el viaje (solo en primer plano: Expo Go no permite segundo plano).
   // El mapa propio se actualiza con cada lectura (~5 s / 10 m); a Supabase sube como mucho
@@ -303,7 +314,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo<AppState>(() => ({
-    ready, hasSession: !!session, unlocked, profileLoaded, signedIn, user, drivers, reviews, activity, networkTrips, contacts, trip, myPosition, watching, authRedirect,
+    ready, hasSession: !!session, unlocked, profileLoaded, signedIn, userId: uid, user, drivers, reviews, activity, networkTrips, contacts, trip, myPosition, watching, authRedirect,
+    notifications: notif.items, unreadCount: notif.unread, markNotificationsRead: notif.markAllRead, removeNotification: notif.remove, clearNotifications: notif.clear,
     sendCode, verifyCode, signOut, refreshProfile, submitVerification, setAvatar, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, lookupDriver, updateContact,
     signIn: () => setUnlocked(true),
     setCountry: (c) => setUser((u) => ({ ...u, country: c })),
@@ -321,7 +333,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       api.setWatching(id, on, uid).catch((e) => { setWatchingIds((w) => (on ? w.filter((x) => x !== id) : [...w, id])); fail("No pudimos actualizar")(e); });
     },
   }), [ready, session, unlocked, profileLoaded, signedIn, user, drivers, reviews, activity, networkTrips, contacts, trip, myPosition, watching, authRedirect,
-    sendCode, verifyCode, signOut, refreshProfile, submitVerification, setAvatar, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, lookupDriver, updateContact, uid]);
+    sendCode, verifyCode, signOut, refreshProfile, submitVerification, setAvatar, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, lookupDriver, updateContact, uid,
+    notif.items, notif.unread, notif.markAllRead, notif.remove, notif.clear]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

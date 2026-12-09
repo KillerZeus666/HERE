@@ -1,15 +1,17 @@
-import { useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View, type ScrollViewInstance, type ViewStyle } from "react-native";
+import { useState } from "react";
+import { Pressable, ScrollView, Text, View, type ViewStyle } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColorScheme } from "nativewind";
 import { Bell, ChevronRight, Navigation, Plus } from "lucide-react-native";
+import { NotificationCenter } from "@/components/notifications";
 import { AvatarEditorSheet } from "@/components/profile";
 import { ActiveTripCard } from "@/components/trips";
 import { Avatar, Card, Logo, Plate, SectionTitle, Tag, VerifiedBadge, VerifiedSeal } from "@/components/ui";
 import { COUNTRIES } from "@/lib/plates";
 import { useApp } from "@/lib/store";
 import { colors } from "@/lib/theme";
+import { ACTIVITY_LIMIT } from "@/services/api";
 
 /** Sombra del header al desplazarse (en línea: ver la nota de Segmented sobre shadow-* dinámico). */
 const HEADER_SHADOW: ViewStyle = { shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 3 };
@@ -17,22 +19,16 @@ const VIVID = "#E91E8C";
 
 /** Inicio: header fijo, saludo, mi viaje en curso, viajes activos de la red y actividad reciente. */
 export default function Home() {
-  const { user, trip, watching, toggleWatch, networkTrips: trips, activity } = useApp();
+  const { user, trip, watching, toggleWatch, networkTrips: trips, activity, unreadCount } = useApp();
   const insets = useSafeAreaInsets();
   const dark = useColorScheme().colorScheme === "dark";
   const [editingAvatar, setEditingAvatar] = useState(false);
+  const [bellOpen, setBellOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const scroll = useRef<ScrollViewInstance>(null);
-  const activityY = useRef(0);
+  const recent = activity.slice(0, ACTIVITY_LIMIT); // ya vienen del más reciente al más antiguo
 
   const first = user.name.split(" ")[0];
-  const alertTrip = trips.find((t) => t.status === "alert");
   const n = trips.length;
-  // Campana: punto rojo si alguien de tu red tiene una alerta; al tocarla abre ese viaje o la actividad reciente.
-  const openBell = () => {
-    if (alertTrip) router.push({ pathname: "/trip/[id]", params: { id: alertTrip.id } });
-    else scroll.current?.scrollTo({ y: activityY.current, animated: true });
-  };
 
   return (
     <View className="flex-1 bg-canvas dark:bg-night-bg">
@@ -43,17 +39,17 @@ export default function Home() {
           <Logo size={20} />
           {user.verified ? <View className="ml-1"><VerifiedBadge /></View> : null}
           <View className="flex-1" />
-          <Pressable accessibilityRole="button" onPress={openBell} hitSlop={6}
-            accessibilityLabel={alertTrip ? `Notificaciones: ${alertTrip.who} tiene una alerta activa` : "Notificaciones: ver actividad reciente"}
+          <Pressable accessibilityRole="button" onPress={() => setBellOpen(true)} hitSlop={6}
+            accessibilityLabel={unreadCount ? `Notificaciones: ${unreadCount} sin leer` : "Notificaciones"}
             className="h-11 w-11 items-center justify-center rounded-full active:opacity-70">
             <Bell size={22} color={dark ? colors.night.text : colors.ink} />
-            {alertTrip ? <View className="absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-bad dark:border-night-card" /> : null}
+            {unreadCount ? <View className="absolute right-2.5 top-2.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-bad dark:border-night-card" /> : null}
           </Pressable>
           <Avatar name={user.name} uri={user.avatarUrl} size={36} verified={user.verified} ring accessibilityLabel="Editar foto o avatar" onPress={() => setEditingAvatar(true)} />
         </View>
       </View>
 
-      <ScrollView ref={scroll} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 120 }}
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 120 }}
         scrollEventThrottle={16} onScroll={(e) => { const s = e.nativeEvent.contentOffset.y > 4; if (s !== scrolled) setScrolled(s); }}>
         {/* Saludo */}
         <View className="px-5 pt-5">
@@ -73,7 +69,7 @@ export default function Home() {
         <View className="px-5">
           {trip ? (
             <Pressable accessibilityRole="button" accessibilityLabel={`Tu viaje está en curso, placa ${trip.plate}, hacia ${trip.to}. Ver seguimiento`}
-              onPress={() => router.push("/(tabs)/trip")}
+              onPress={() => router.push({ pathname: "/trip/[id]", params: { id: trip.id } })}
               className="mt-4 flex-row items-center gap-3 rounded-card bg-[#111827] p-4 active:opacity-90">
               <View style={{ backgroundColor: VIVID }} className="h-12 w-12 items-center justify-center rounded-full">
                 <Navigation size={22} color="#fff" fill="#fff" />
@@ -102,12 +98,10 @@ export default function Home() {
           {!n ? <Text className="py-4 text-center font-sans text-[14px] text-ink2 dark:text-night-text2">Nadie de tu red está viajando ahora.</Text> : null}
         </View>
 
-        <View onLayout={(e) => { activityY.current = e.nativeEvent.layout.y; }}>
-          <SectionTitle title="Actividad reciente" />
-        </View>
+        <SectionTitle title="Actividad reciente" />
         <View className="px-5">
-          {!activity.length ? <Text className="py-4 text-center font-sans text-[14px] text-ink2 dark:text-night-text2">Aún no hay testimonios en tu país.</Text> : null}
-          {activity.map((a) => (
+          {!recent.length ? <Text className="py-4 text-center font-sans text-[14px] text-ink2 dark:text-night-text2">Aún no hay testimonios en tu país.</Text> : null}
+          {recent.map((a) => (
             <Card key={a.id} tone={a.kind === "rep" ? "alert" : "default"} className="mb-3" accessibilityLabel={`${a.kind === "rep" ? "Reporte" : "Recomendación"} sobre la placa ${a.plate}: ${a.quote}`} onPress={() => router.push(`/driver/${a.plate}`)}>
               <View className="flex-row items-center justify-between"><Plate plate={a.plate} size="sm" /><Text className="font-sans text-[12px] text-ink2 dark:text-night-text2">{a.when}</Text></View>
               <Text className="mt-2 font-sans text-[15px] leading-[22px] text-ink dark:text-night-text">“{a.quote}”</Text>
@@ -117,6 +111,7 @@ export default function Home() {
         </View>
       </ScrollView>
       <AvatarEditorSheet visible={editingAvatar} onClose={() => setEditingAvatar(false)} />
+      <NotificationCenter visible={bellOpen} onClose={() => setBellOpen(false)} />
     </View>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import MapView, { Marker, Polyline } from "react-native-maps";
+import { Car, MapPin } from "lucide-react-native";
 import { colors } from "@/lib/theme";
 import type { LatLng, Position } from "@/lib/types";
 import { fetchRoute } from "@/services/places";
@@ -26,10 +27,15 @@ interface Props {
   height?: number;
   /** Mostrar el punto azul del propio GPS (solo en el viaje propio). */
   showsUserLocation?: boolean;
+  /** Contenido flotante sobre el mapa (p. ej. el estado del GPS). */
+  overlay?: React.ReactNode;
 }
 
+/** Rosa vibrante del vehículo en movimiento. */
+const VIVID = "#E91E8C";
+
 /** Mapa real del viaje: origen, destino, ruta y posición en vivo. Sin coordenadas, el dibujo de antes. */
-export function LiveTripMap({ origin, destination, current, alert = false, height = 260, showsUserLocation = false }: Props) {
+export function LiveTripMap({ origin, destination, current, alert = false, height = 260, showsUserLocation = false, overlay }: Props) {
   const map = useRef<MapView>(null);
   const [route, setRoute] = useState<LatLng[]>([]);
   const [ready, setReady] = useState(false);
@@ -50,24 +56,42 @@ export function LiveTripMap({ origin, destination, current, alert = false, heigh
     else map.current?.fitToCoordinates(points, { edgePadding: PAD, animated: true });
   }, [ready, points]);
 
-  if (!origin && !destination && !current) return <TripMap progress={0.4} alert={alert} height={height} />;
+  if (!origin && !destination && !current) {
+    return (
+      <View>
+        <TripMap progress={0.4} alert={alert} height={height} />
+        {overlay ? <View pointerEvents="box-none" className="absolute left-3 top-3">{overlay}</View> : null}
+      </View>
+    );
+  }
 
-  const dot = alert ? colors.bad : colors.brand;
+  const dot = alert ? colors.bad : VIVID;
   return (
     <View style={{ height, overflow: "hidden", borderRadius: 20 }} className="bg-[#F3EEF4] dark:bg-night-card">
       <MapView ref={map} style={{ flex: 1 }} onMapReady={() => setReady(true)} showsUserLocation={showsUserLocation}
         showsCompass={false} toolbarEnabled={false} pitchEnabled={false}>
-        {route.length > 1 ? <Polyline coordinates={route.map(ll)} strokeColor={colors.brand} strokeWidth={5} /> : null}
-        {origin ? <Marker coordinate={ll(origin)} title="Salida" pinColor={colors.ink} /> : null}
-        {destination ? <Marker coordinate={ll(destination)} title="Destino" pinColor={colors.brand} /> : null}
+        {route.length > 1 ? <Polyline coordinates={route.map(ll)} strokeColor={colors.pink300} strokeWidth={5} /> : null}
+        {origin ? (
+          <Marker coordinate={ll(origin)} title="Salida" anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false}>
+            <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: colors.ink, borderWidth: 3, borderColor: "#fff" }} />
+          </Marker>
+        ) : null}
+        {destination ? (
+          <Marker coordinate={ll(destination)} title="Destino" anchor={{ x: 0.5, y: 1 }} tracksViewChanges={false}>
+            <MapPin size={34} color="#fff" fill={colors.brandInk} strokeWidth={1.5} />
+          </Marker>
+        ) : null}
         {current ? (
           <Marker key={dot} coordinate={ll(current)} title={alert ? "Alerta activa" : "Ubicación actual"} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false}>
-            <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: dot + "33", alignItems: "center", justifyContent: "center" }}>
-              <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: dot, borderWidth: 3, borderColor: "#fff" }} />
+            <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: dot + "33", alignItems: "center", justifyContent: "center" }}>
+              <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: dot, borderWidth: 2.5, borderColor: "#fff", alignItems: "center", justifyContent: "center" }}>
+                <Car size={15} color="#fff" />
+              </View>
             </View>
           </Marker>
         ) : null}
       </MapView>
+      {overlay ? <View pointerEvents="box-none" className="absolute left-3 top-3">{overlay}</View> : null}
     </View>
   );
 }

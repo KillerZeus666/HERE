@@ -49,6 +49,9 @@ const webStorage = {
   removeItem: async (k: string) => { if (typeof localStorage !== "undefined") localStorage.removeItem(k); },
 };
 
+/** Almacenamiento local del teléfono (llavero cifrado; localStorage en web) para datos pequeños de la app. */
+export const localStore = Platform.OS === "web" ? webStorage : secureStorage;
+
 export const supabase = createClient(url, anonKey, {
   auth: {
     storage: Platform.OS === "web" ? webStorage : secureStorage,

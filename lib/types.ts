@@ -47,6 +47,23 @@ export interface Review {
 /** Mujer que acompaña un viaje (nombre corto y su foto o avatar). */
 export interface Companion { name: string; avatar?: string }
 
+/** Acompañante con detalle, para la vista del viaje. */
+export interface TripCompanion extends Companion { userId: string; verified: boolean; since: number }
+
+export type NotificationKind = "companion" | "trip_started" | "alert" | "arrival" | "verification";
+export interface AppNotification {
+  id: string;
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  actorName?: string;
+  actorAvatar?: string;
+  tripId?: string;
+  read: boolean;
+  /** ms */
+  at: number;
+}
+
 export interface NetworkTrip {
   id: string;
   who: string;
@@ -93,6 +110,8 @@ export interface Contact {
   rel: string;
   phone: string;
   isHereUser?: boolean;
+  /** Cuenta HERE enlazada (por celular), si la tiene. */
+  userId?: string;
   autoNotify: boolean;
   role: ContactRole;
   checkin: boolean;
@@ -121,6 +140,8 @@ export interface Trip {
   link?: string;
   startedAt: number;
   alert: boolean;
+  /** Dueña del viaje. */
+  ownerId?: string;
 }
 
 export interface UserProfile {
