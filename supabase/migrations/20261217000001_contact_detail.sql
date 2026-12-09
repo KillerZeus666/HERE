@@ -45,8 +45,8 @@ language sql stable security definer set search_path = '' as $$
     select id, contact_user_id from public.trusted_contacts
     where id = p_contact and owner_id = (select auth.uid())
   )
-  select * from (
-    select n.id::text, n.kind, n.sent_at, t.id, t.origin, t.destination
+  select h.ev_id, h.ev_kind, h.ev_at, h.ev_trip, h.ev_origin, h.ev_destination from (
+    select n.id::text as ev_id, n.kind as ev_kind, n.sent_at as ev_at, t.id as ev_trip, t.origin as ev_origin, t.destination as ev_destination
     from c
     join public.contact_notifications n on n.contact_id = c.id
     left join public.trips t on t.id = n.trip_id
@@ -56,7 +56,7 @@ language sql stable security definer set search_path = '' as $$
     join public.trip_watchers w on w.user_id = c.contact_user_id
     join public.trips t on t.id = w.trip_id and t.user_id = (select auth.uid())
   ) h
-  order by 3 desc
+  order by h.ev_at desc
   limit greatest(1, least(coalesce(p_limit, 20), 50))
 $$;
 revoke execute on function private.contact_history(uuid, int) from public, anon;
