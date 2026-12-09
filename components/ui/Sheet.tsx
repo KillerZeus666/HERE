@@ -14,7 +14,7 @@ export function Sheet({ visible, title, onClose, children, footer }: Props) {
           <View className="mt-2.5 h-1.5 w-10 self-center rounded-full bg-muted" />
           <View className="flex-row items-center justify-between px-5 pb-2 pt-2">
             <Text className="font-display text-[20px] text-ink dark:text-night-text">{title}</Text>
-            <Pressable onPress={onClose} accessibilityLabel="Cerrar" className="-mr-2 h-11 w-11 items-center justify-center"><X size={22} color={colors.ink2} /></Pressable>
+            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Cerrar" className="-mr-2 h-11 w-11 items-center justify-center"><X size={22} color={colors.ink2} /></Pressable>
           </View>
           <ScrollView className="px-5" keyboardShouldPersistTaps="handled">{children}<View className="h-4" /></ScrollView>
           {footer ? <View className="border-t border-line px-5 pb-8 pt-3 dark:border-night-line">{footer}</View> : null}

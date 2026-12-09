@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { BiometricButton } from "@/components/auth";
 import { Avatar, Button, Input, Logo, Screen, ScreenHeader } from "@/components/ui";
 import { useApp } from "@/lib/store";
+import { useCooldown } from "@/lib/useCooldown";
 
 /**
  * Con sesión guardada en este teléfono: solo rostro o huella.
@@ -21,7 +22,7 @@ export default function Login() {
       <View className="items-center">
         <Avatar name={user.name || "HERE"} uri={user.avatarUrl} size={96} verified={user.verified} />
         <Text className="mt-4 font-display text-[26px] text-ink dark:text-night-text">Hola{user.name ? `, ${user.name.split(" ")[0]}` : ""}</Text>
-        <Text className="mt-1 text-center font-sans text-[15px] text-ink2">Para proteger tu cuenta entras con tu rostro, tu huella o el código de tu celular. Nunca con códigos SMS.</Text>
+        <Text className="mt-1 text-center font-sans text-[15px] text-ink2 dark:text-night-text2">Para proteger tu cuenta entras con tu rostro, tu huella o el código de tu celular. Nunca con códigos SMS.</Text>
       </View>
       {/* Si falla o se cancela, BiometricButton muestra "Iniciar sesión con correo". */}
       <BiometricButton onSuccess={signIn} onUseEmail={useEmail} />
@@ -37,10 +38,13 @@ function EmailLogin() {
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // 30 s entre envíos: evita llenar el buzón (y gastar el límite de correos de Supabase).
+  const cooldown = useCooldown(30);
 
   const send = async () => {
+    if (cooldown.active) return;
     setBusy(true); setError("");
-    try { await sendCode(email, "login"); setSent(true); }
+    try { await sendCode(email, "login"); setSent(true); cooldown.start(); }
     catch (e) {
       const m = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : "";
       setError(/signups not allowed|not found/i.test(m) ? "No hay una cuenta con ese correo. Crea tu cuenta primero." : m || "Intenta de nuevo.");
@@ -61,14 +65,14 @@ function EmailLogin() {
         {!sent ? (
           <>
             <Input label="Correo" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" error={error} />
-            <Button title="Enviarme el código" disabled={!/^\S+@\S+\.\S+$/.test(email.trim())} loading={busy} onPress={send} />
+            <Button title={cooldown.active ? `Espera ${cooldown.left} s para reenviar` : "Enviarme el código"} disabled={!/^\S+@\S+\.\S+$/.test(email.trim()) || cooldown.active} loading={busy} onPress={send} />
           </>
         ) : (
           <>
             <Input label="Código" value={code} onChangeText={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))} keyboardType="number-pad" autoFocus
               error={error} hint="Si en vez de un código te llegó un enlace, ábrelo desde este celular." inputClassName="font-displaySemi tracking-widest" />
             <Button title="Entrar" disabled={code.length !== 6} loading={busy} onPress={confirm} />
-            <Button title="Reenviar código" variant="ghost" disabled={busy} onPress={send} />
+            <Button title={cooldown.active ? `Reenviar código en ${cooldown.left} s` : "Reenviar código"} variant="ghost" disabled={busy || cooldown.active} onPress={send} />
           </>
         )}
       </View>

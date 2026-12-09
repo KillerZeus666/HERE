@@ -16,7 +16,7 @@ export default function ContactProfile() {
   const set = (p: Partial<Contact>) => updateContact(c.id, p);
   const row = (label: string, sub: string, key: "autoNotify" | "checkin" | "nightOnly" | "battery") => (
     <View className="min-h-[60px] flex-row items-center gap-3 border-b border-line py-2 dark:border-night-line">
-      <View className="flex-1"><Text className="font-sansSemi text-[15px] text-ink dark:text-night-text">{label}</Text><Text className="font-sans text-[12px] text-ink2">{sub}</Text></View>
+      <View className="flex-1"><Text className="font-sansSemi text-[15px] text-ink dark:text-night-text">{label}</Text><Text className="font-sans text-[12px] text-ink2 dark:text-night-text2">{sub}</Text></View>
       <Switch value={c[key]} onValueChange={(v) => set({ [key]: v })} trackColor={{ true: colors.brand, false: colors.muted }} />
     </View>
   );
@@ -32,7 +32,7 @@ export default function ContactProfile() {
       </View>
       <View className="mt-4 flex-row gap-2 px-5">
         {[["Viajes", c.trips], ["Alertas", c.alerts], ["Responde", c.responds]].map(([l, v]) => (
-          <Card key={String(l)} className="flex-1 items-center p-3"><Text className="font-display text-[20px] text-ink dark:text-night-text">{v}</Text><Text className="font-sans text-[12px] text-ink2">{l}</Text></Card>
+          <Card key={String(l)} className="flex-1 items-center p-3"><Text className="font-display text-[20px] text-ink dark:text-night-text">{v}</Text><Text className="font-sans text-[12px] text-ink2 dark:text-night-text2">{l}</Text></Card>
         ))}
       </View>
       <View className="mt-4 px-5"><Button variant="ok" title="Escribir por WhatsApp" icon={MessageCircle} onPress={() => Linking.openURL(`https://wa.me/${COUNTRIES[user.country].dial.replace(/\D/g, "")}${c.phone.replace(/\D/g, "")}`)} /></View>

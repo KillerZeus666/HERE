@@ -10,6 +10,6 @@ const tones = {
 
 export function Card({ className = "", onPress, tone = "default", children, ...rest }: Props) {
   const cls = `rounded-card p-4 ${tones[tone]} ${className}`;
-  if (onPress) return <Pressable onPress={onPress} className={cls + " active:opacity-90"}>{children}</Pressable>;
+  if (onPress) return <Pressable accessibilityRole="button" onPress={onPress} className={cls + " active:opacity-90"} {...rest}>{children}</Pressable>;
   return <View className={cls} {...rest}>{children}</View>;
 }

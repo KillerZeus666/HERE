@@ -20,7 +20,7 @@ export default function TripScreen() {
       <ScreenHeader title="Mi viaje" subtitle="Comparte tu viaje y tu círculo te acompaña en tiempo real." />
       <View className="items-center px-5 py-10">
         <View className="h-20 w-20 items-center justify-center rounded-full bg-pink100"><Navigation size={36} color="#F051A5" /></View>
-        <Text className="mt-4 font-sans text-[15px] text-ink2">No tienes un viaje activo.</Text>
+        <Text className="mt-4 font-sans text-[15px] text-ink2 dark:text-night-text2">No tienes un viaje activo.</Text>
         <View className="mt-6 w-full"><Button title="Compartir un viaje" onPress={() => router.push("/trip/share")} /></View>
       </View>
     </Screen>
@@ -34,7 +34,7 @@ export default function TripScreen() {
         {trip.alert ? (
           <Card tone="alert">
             <Text className="font-sansBold text-[16px] text-badInk">Alerta activa</Text>
-            <Text className="mt-1 font-sans text-[14px] text-ink2">Para apagarla, confirma que eres tú.</Text>
+            <Text className="mt-1 font-sans text-[14px] text-ink2 dark:text-night-text2">Para apagarla, confirma que eres tú.</Text>
             <View className="mt-3"><Button variant="danger" title="Estoy bien, apagar alerta" onPress={() => setCancel(true)} /></View>
           </Card>
         ) : <SOSButton onTrigger={() => setAlert(true)} />}
@@ -48,7 +48,7 @@ export default function TripScreen() {
           finish();
         }} />
       <Sheet visible={cancel} title="Apagar alerta" onClose={() => setCancel(false)}>
-        <Text className="mb-4 font-sans text-[15px] text-ink2">Solo tú puedes apagarla. Usa tu rostro o huella.</Text>
+        <Text className="mb-4 font-sans text-[15px] text-ink2 dark:text-night-text2">Solo tú puedes apagarla. Usa tu rostro o huella.</Text>
         <BiometricButton title="Confirmar con biometría" reason="Apagar alerta" onSuccess={() => { setAlert(false); setCancel(false); }} />
       </Sheet>
     </Screen>

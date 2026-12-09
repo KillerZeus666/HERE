@@ -39,5 +39,5 @@ export function Avatar({ name, uri, size = 40, verified, ring, onPress, accessib
     </View>
   ) : face;
   if (!onPress) return body;
-  return <Pressable accessibilityLabel={accessibilityLabel ?? `Ver perfil de ${name}`} onPress={onPress} className="active:opacity-80">{body}</Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? `Ver perfil de ${name}`} onPress={onPress} className="active:opacity-80">{body}</Pressable>;
 }

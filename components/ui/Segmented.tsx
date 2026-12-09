@@ -18,7 +18,7 @@ export function Segmented<T extends string>({ options, value, onChange }: Props<
         <Pressable key={k} accessibilityRole="button" accessibilityState={{ selected: value === k }} onPress={() => { tap(); onChange(k); }}
           style={value === k ? SELECTED_SHADOW : undefined}
           className={`min-h-[44px] flex-1 items-center justify-center rounded-[10px] ${value === k ? "bg-white dark:bg-night-card" : ""}`}>
-          <Text className={`font-sansSemi text-[14px] ${value === k ? "text-ink dark:text-night-text" : "text-ink2"}`}>{label}</Text>
+          <Text className={`font-sansSemi text-[14px] ${value === k ? "text-ink dark:text-night-text" : "text-ink2 dark:text-night-text2"}`}>{label}</Text>
         </Pressable>
       ))}
     </View>
@@ -27,7 +27,7 @@ export function Segmented<T extends string>({ options, value, onChange }: Props<
 
 export function Chip({ label, active, onPress }: { label: string; active?: boolean; onPress?: () => void }) {
   return (
-    <Pressable onPress={() => { tap(); onPress?.(); }} className={`h-10 justify-center rounded-full px-4 ${active ? "bg-ink dark:bg-night-text" : "bg-canvas dark:bg-night-card"}`}>
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: !!active }} onPress={() => { tap(); onPress?.(); }} className={`h-10 justify-center rounded-full px-4 ${active ? "bg-ink dark:bg-night-text" : "bg-canvas dark:bg-night-card"}`}>
       <Text className={`font-sansSemi text-[14px] ${active ? "text-white dark:text-ink" : "text-ink dark:text-night-text"}`}>{label}</Text>
     </Pressable>
   );

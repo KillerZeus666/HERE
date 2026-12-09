@@ -81,7 +81,7 @@ export function ActiveTripCard({ trip, watching, onWatch, onOpen }: Props) {
           {done ? (
             <>
               <Text className="font-sansBold text-[22px] text-okInk">Llegó</Text>
-              <Text className="font-sans text-[12px] text-ink2">a las {trip.eta}</Text>
+              <Text className="font-sans text-[12px] text-ink2 dark:text-night-text2">a las {trip.eta}</Text>
             </>
           ) : (
             <>
@@ -131,7 +131,7 @@ export function ActiveTripCard({ trip, watching, onWatch, onOpen }: Props) {
               ) : null}
             </View>
           ) : null}
-          <Text className={`shrink text-[13px] ${total ? "font-sansBold text-ink dark:text-night-text" : "font-sans text-ink2"}`}>
+          <Text className={`shrink text-[13px] ${total ? "font-sansBold text-ink dark:text-night-text" : "font-sans text-ink2 dark:text-night-text2"}`}>
             {total === 0 ? "Nadie la acompaña aún" : total === 1 ? "1 la acompaña" : `${total} la acompañan`}
           </Text>
         </View>

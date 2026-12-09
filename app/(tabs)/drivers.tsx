@@ -29,7 +29,7 @@ export default function Drivers() {
       </View>
       <View className="px-5">
         {list.map((d) => <DriverCard key={d.plate} driver={d} onPress={() => router.push(`/driver/${d.plate}`)} />)}
-        {!list.length ? <Text className="py-10 text-center font-sans text-[15px] text-ink2">No encontramos esa placa. Si viajas con ese conductor, sé la primera en calificarlo.</Text> : null}
+        {!list.length ? <Text className="py-10 text-center font-sans text-[15px] text-ink2 dark:text-night-text2">No encontramos esa placa. Si viajas con ese conductor, sé la primera en calificarlo.</Text> : null}
       </View>
     </Screen>
   );

@@ -15,7 +15,7 @@ export function goBack(fallback: Href = "/") {
 
 export function BackButton({ onPress }: { onPress?: () => void }) {
   return (
-    <Pressable accessibilityLabel="Volver" onPress={onPress ?? (() => goBack())} className="h-11 w-11 items-center justify-center rounded-full bg-white shadow-sm active:opacity-80 dark:bg-night-card">
+    <Pressable accessibilityRole="button" accessibilityLabel="Volver" onPress={onPress ?? (() => goBack())} className="h-11 w-11 items-center justify-center rounded-full bg-white shadow-sm active:opacity-80 dark:bg-night-card">
       <ChevronLeft size={24} color={colors.ink} />
     </Pressable>
   );

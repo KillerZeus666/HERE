@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Alert, Image, Linking, Pressable, ScrollView, Text, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
+import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { Camera, Check, ImageIcon, Shuffle } from "lucide-react-native";
 import { Button, IllustratedAvatar, Sheet } from "@/components/ui";
 import {
@@ -14,6 +15,22 @@ type Draft =
   | { kind: "photo"; uri: string; base64: string; mime?: string }
   | { kind: "preset"; spec: AvatarSpec }
   | null;
+
+/** Lado máximo de la foto de perfil: se muestra a 112 px como mucho, 512 basta incluso en pantallas 3x. */
+const AVATAR_MAX = 512;
+
+/** Reduce la foto a 512×512 como máximo y la recomprime en JPEG (0.7) antes de subirla. */
+async function shrinkPhoto(a: ImagePicker.ImagePickerAsset) {
+  const big = Math.max(a.width, a.height);
+  const ctx = ImageManipulator.manipulate(a.uri);
+  if (big > AVATAR_MAX) ctx.resize(a.width >= a.height ? { width: AVATAR_MAX } : { height: AVATAR_MAX });
+  const img = await ctx.renderAsync();
+  try {
+    return await img.saveAsync({ compress: 0.7, format: SaveFormat.JPEG, base64: true });
+  } finally {
+    img.release(); ctx.release();
+  }
+}
 
 const sameSpec = (a: AvatarSpec, b: AvatarSpec) => encodeAvatar(a) === encodeAvatar(b);
 
@@ -74,14 +91,20 @@ export function AvatarEditorSheet({ visible, onClose }: { visible: boolean; onCl
       );
       return;
     }
-    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 0.6, base64: true };
+    // Sin base64 aquí: la foto original puede pesar varios MB; se codifica ya reducida.
+    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 0.7 };
     const res = source === "camera"
       ? await ImagePicker.launchCameraAsync({ ...opts, cameraType: ImagePicker.CameraType.front })
       : await ImagePicker.launchImageLibraryAsync(opts);
     const a = res.canceled ? null : res.assets[0];
     if (!a) return;
-    if (!a.base64) { Alert.alert("No pudimos leer la foto", "Intenta con otra imagen."); return; }
-    setDraft({ kind: "photo", uri: a.uri, base64: a.base64, mime: a.mimeType ?? "image/jpeg" });
+    try {
+      const small = await shrinkPhoto(a);
+      if (!small.base64) throw new Error("sin base64");
+      setDraft({ kind: "photo", uri: small.uri, base64: small.base64, mime: "image/jpeg" });
+    } catch {
+      Alert.alert("No pudimos leer la foto", "Intenta con otra imagen.");
+    }
   };
 
   const save = async () => {
@@ -117,17 +140,17 @@ export function AvatarEditorSheet({ visible, onClose }: { visible: boolean; onCl
       </View>
 
       <View className="mt-4 flex-row gap-3">
-        <Pressable onPress={() => { void pick("camera"); }} className="min-h-[56px] flex-1 flex-row items-center justify-center gap-2 rounded-2xl bg-canvas active:opacity-80 dark:bg-night-bg">
+        <Pressable accessibilityRole="button" accessibilityLabel="Tomar foto con la cámara" onPress={() => { void pick("camera"); }} className="min-h-[56px] flex-1 flex-row items-center justify-center gap-2 rounded-2xl bg-canvas active:opacity-80 dark:bg-night-bg">
           <Camera size={20} color={colors.brandInk} /><Text className="font-sansSemi text-[15px] text-ink dark:text-night-text">Tomar foto</Text>
         </Pressable>
-        <Pressable onPress={() => { void pick("library"); }} className="min-h-[56px] flex-1 flex-row items-center justify-center gap-2 rounded-2xl bg-canvas active:opacity-80 dark:bg-night-bg">
+        <Pressable accessibilityRole="button" accessibilityLabel="Elegir foto de la galería" onPress={() => { void pick("library"); }} className="min-h-[56px] flex-1 flex-row items-center justify-center gap-2 rounded-2xl bg-canvas active:opacity-80 dark:bg-night-bg">
           <ImageIcon size={20} color={colors.brandInk} /><Text className="font-sansSemi text-[15px] text-ink dark:text-night-text">Galería</Text>
         </Pressable>
       </View>
 
       <View className="mt-6 flex-row items-center justify-between">
         <Text className="font-display text-[17px] text-ink dark:text-night-text">O crea tu avatar</Text>
-        <Pressable accessibilityLabel="Avatar al azar" onPress={() => setDraft({ kind: "preset", spec: randomAvatar() })} className="flex-row items-center gap-1 rounded-full bg-pink100 px-3 py-1.5 active:opacity-80">
+        <Pressable accessibilityRole="button" accessibilityLabel="Avatar al azar" onPress={() => setDraft({ kind: "preset", spec: randomAvatar() })} className="flex-row items-center gap-1 rounded-full bg-pink100 px-3 py-1.5 active:opacity-80">
           <Shuffle size={14} color={colors.brandInk} /><Text className="font-sansBold text-[12px] text-brandInk">Sorpréndeme</Text>
         </Pressable>
       </View>
@@ -144,7 +167,7 @@ export function AvatarEditorSheet({ visible, onClose }: { visible: boolean; onCl
         {HAIRSTYLES.map((h, i) => (
           <View key={h} className="items-center">
             <Thumb size={44} spec={{ ...(spec ?? PRESETS[0]), hair: i }} label={`Peinado ${h}`} selected={spec?.hair === i} onPress={() => edit({ hair: i })} />
-            <Text className="mt-1 font-sans text-[11px] text-ink2">{h}</Text>
+            <Text className="mt-1 font-sans text-[11px] text-ink2 dark:text-night-text2">{h}</Text>
           </View>
         ))}
       </OptionRow>
@@ -153,7 +176,7 @@ export function AvatarEditorSheet({ visible, onClose }: { visible: boolean; onCl
       </OptionRow>
       <OptionRow label="Accesorios">
         {ACCESSORIES.map((a, i) => (
-          <Pressable key={a} accessibilityState={{ selected: spec?.accessory === i }} onPress={() => edit({ accessory: i })}
+          <Pressable key={a} accessibilityRole="button" accessibilityLabel={`Accesorio ${a}`} accessibilityState={{ selected: spec?.accessory === i }} onPress={() => edit({ accessory: i })}
             className={`rounded-full px-3.5 py-2 ${spec?.accessory === i ? "bg-brand" : "bg-canvas dark:bg-night-bg"}`}>
             <Text className={`font-sansSemi text-[13px] ${spec?.accessory === i ? "text-white" : "text-ink dark:text-night-text"}`}>{a}</Text>
           </Pressable>

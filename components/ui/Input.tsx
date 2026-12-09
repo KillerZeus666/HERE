@@ -30,7 +30,7 @@ export const Input = forwardRef<ComponentRef<typeof TextInput>, Props>(function 
         />
         {right}
       </View>
-      {error || hint ? <Text className={`mt-1.5 text-[12px] ${error ? "font-sansSemi text-badInk" : "font-sans text-ink2"}`}>{error || hint}</Text> : null}
+      {error || hint ? <Text className={`mt-1.5 text-[12px] ${error ? "font-sansSemi text-badInk" : "font-sans text-ink2 dark:text-night-text2"}`}>{error || hint}</Text> : null}
     </View>
   );
 });

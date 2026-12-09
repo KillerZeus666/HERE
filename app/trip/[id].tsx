@@ -45,17 +45,17 @@ export default function FollowTrip() {
     <Screen>
       <View className="px-5 pb-2 pt-2"><BackButton /></View>
       {loading ? <View className="items-center py-16"><ActivityIndicator color="#F051A5" /></View> : !trip ? (
-        <Text className="px-5 py-10 text-center font-sans text-[15px] text-ink2">Este viaje ya no está disponible.</Text>
+        <Text className="px-5 py-10 text-center font-sans text-[15px] text-ink2 dark:text-night-text2">Este viaje ya no está disponible.</Text>
       ) : (
         <View className="gap-3 px-5">
           <Text className="font-display text-[26px] text-ink dark:text-night-text">{who ? `Viaje de ${who}` : "Viaje en curso"}</Text>
           <LiveTripMap origin={trip.fromCoords} destination={trip.toCoords} current={pos} alert={alert} />
           <Card tone={alert ? "alert" : "default"}>
-            <Text className={`font-sansBold text-[13px] ${alert ? "text-badInk" : live ? "text-okInk" : "text-ink2"}`}>
+            <Text className={`font-sansBold text-[13px] ${alert ? "text-badInk" : live ? "text-okInk" : "text-ink2 dark:text-night-text2"}`}>
               {alert ? "ALERTA ACTIVA" : live ? "En camino" : "Viaje terminado"}
             </Text>
-            <Text className="mt-1 font-sans text-[14px] text-ink2">{trip.from} → {trip.to}</Text>
-            <Text className="mt-1 font-sans text-[12px] text-ink2">
+            <Text className="mt-1 font-sans text-[14px] text-ink2 dark:text-night-text2">{trip.from} → {trip.to}</Text>
+            <Text className="mt-1 font-sans text-[12px] text-ink2 dark:text-night-text2">
               {pos ? `Ubicación actualizada ${ago(new Date(pos.at).toISOString())}` : isWatching ? "Aún no comparte ubicación." : "Acompáñala para ver su ubicación en vivo."}
             </Text>
             <View className="mt-3 flex-row items-center gap-2">

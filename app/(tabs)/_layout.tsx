@@ -9,7 +9,7 @@ export default function TabsLayout() {
     <Tabs screenOptions={{
       headerShown: false,
       tabBarActiveTintColor: colors.brand,
-      tabBarInactiveTintColor: colors.ink2,
+      tabBarInactiveTintColor: dark ? colors.night.text2 : colors.ink2,
       tabBarStyle: { height: 84, paddingTop: 8, backgroundColor: dark ? colors.night.card : "#fff", borderTopColor: dark ? colors.night.line : colors.line },
       tabBarLabelStyle: { fontFamily: "Figtree_600SemiBold", fontSize: 12 },
     }}>

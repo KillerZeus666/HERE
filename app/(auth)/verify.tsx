@@ -54,7 +54,7 @@ export default function Verify() {
             {approved ? <VerifiedSeal size={96} /> : (
               <View className="h-24 w-24 items-center justify-center rounded-full bg-pink100"><Clock size={44} color={colors.brand} /></View>
             )}
-            <Text className="mt-4 text-center font-sans text-[15px] text-ink2">
+            <Text className="mt-4 text-center font-sans text-[15px] text-ink2 dark:text-night-text2">
               {approved ? "Desde ahora entras solo con tu rostro o huella." : "Puedes cerrar la app: la revisión sigue y al volver te dejamos entrar."}
             </Text>
           </View>

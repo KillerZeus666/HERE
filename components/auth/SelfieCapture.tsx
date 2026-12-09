@@ -10,12 +10,12 @@ export function SelfieCapture({ done, onCapture }: { done: boolean; onCapture: (
   return (
     <View className="items-center">
       {live ? (
-        <Pressable onPress={shoot} className="h-[220px] w-[180px] overflow-hidden rounded-[110px] border-4 border-brand">
+        <Pressable accessibilityRole="button" accessibilityLabel="Tomar la selfie" onPress={shoot} className="h-[220px] w-[180px] overflow-hidden rounded-[110px] border-4 border-brand">
           <CameraView ref={cam} facing="front" style={{ flex: 1 }} />
           {busy ? <View className="absolute inset-0 items-center justify-center"><ActivityIndicator color="#fff" /></View> : null}
         </Pressable>
       ) : (
-        <Pressable onPress={open} className={`h-[220px] w-[180px] items-center justify-center rounded-[110px] border-4 ${done ? "border-ok bg-okSoft" : "border-brand bg-pink100/40"}`}>
+        <Pressable accessibilityRole="button" accessibilityLabel={done ? "Repetir la selfie" : "Abrir la cámara frontal para la selfie"} accessibilityState={{ checked: done }} onPress={open} className={`h-[220px] w-[180px] items-center justify-center rounded-[110px] border-4 ${done ? "border-ok bg-okSoft" : "border-brand bg-pink100/40"}`}>
           {done ? <CheckCircle2 size={48} color={colors.ok} /> : <ScanFace size={56} color={colors.brand} />}
         </Pressable>
       )}

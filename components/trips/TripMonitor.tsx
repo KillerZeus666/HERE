@@ -20,8 +20,8 @@ export function TripMonitor({ trip, position }: { trip: Trip; position?: Positio
           <Text className="font-display text-[28px] text-ink dark:text-night-text">{mmss(secs)}</Text>
           <Text className={`font-sansBold text-[13px] ${trip.alert ? "text-badInk" : "text-okInk"}`}>{trip.alert ? "ALERTA ENVIADA" : "Tu círculo te acompaña"}</Text>
         </View>
-        <Text className="mt-1 font-sans text-[14px] text-ink2">{trip.from} → {trip.to}</Text>
-        {!position ? <Text className="mt-1 font-sans text-[12px] text-ink2">Buscando tu ubicación… Mantén HERE abierta durante el viaje.</Text> : null}
+        <Text className="mt-1 font-sans text-[14px] text-ink2 dark:text-night-text2">{trip.from} → {trip.to}</Text>
+        {!position ? <Text className="mt-1 font-sans text-[12px] text-ink2 dark:text-night-text2">Buscando tu ubicación… Mantén HERE abierta durante el viaje.</Text> : null}
         <View className="mt-3 flex-row items-center gap-2">
           <Plate plate={trip.plate} />
           <PlatformChip platform={trip.platform} />

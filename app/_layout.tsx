@@ -20,7 +20,8 @@ function AuthGate() {
   const seg = useSegments() as string[];
   const where = seg[0] === "(auth)" ? seg[1] ?? "welcome" : seg[0] ?? "index";
   useEffect(() => {
-    if (!ready || where === "index") return;
+    // Legales y 404 se pueden ver con o sin sesión (p. ej. desde el registro).
+    if (!ready || ["index", "legal", "+not-found"].includes(where)) return;
     const entry = ["welcome", "login", "register", "auth-callback"];
     if (!hasSession) { if (!entry.includes(where)) router.replace("/(auth)/welcome"); return; }
     if (!unlocked) { if (!["login", "register", "auth-callback"].includes(where)) router.replace("/(auth)/login"); return; }
@@ -47,6 +48,8 @@ export default function RootLayout() {
           <Stack.Screen name="driver/[plate]" />
           <Stack.Screen name="contact/[id]" />
           <Stack.Screen name="auth-callback" />
+          <Stack.Screen name="legal" />
+          <Stack.Screen name="+not-found" />
         </Stack>
         <AuthGate />
       </AppProvider>

@@ -15,7 +15,7 @@ export default function AuthCallback() {
   return (
     <View className="flex-1 items-center justify-center bg-canvas dark:bg-night-bg">
       <ActivityIndicator color={colors.brand} />
-      <Text className="mt-3 font-sans text-[15px] text-ink2">Entrando…</Text>
+      <Text className="mt-3 font-sans text-[15px] text-ink2 dark:text-night-text2">Entrando…</Text>
     </View>
   );
 }
