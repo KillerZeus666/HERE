@@ -1,0 +1,48 @@
+/** Tokens del design system de HERE (mismos valores que el prototipo). */
+/** @type {import('tailwindcss').Config} */
+module.exports = {
+  content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
+  presets: [require("nativewind/preset")],
+  darkMode: "class",
+  theme: {
+    extend: {
+      colors: {
+        brand: "#F051A5",
+        brand2: "#F077B5",
+        brandInk: "#C21A72",
+        pink300: "#F59AD2",
+        pink200: "#F8B4DF",
+        pink100: "#FBD0EB",
+        ink: "#1A161D",
+        ink2: "#635B68",
+        canvas: "#F9F8FA",
+        line: "#EFEAF1",
+        muted: "#E3DDE6",
+        deep: "#2A0E25",
+        ok: "#10B981",
+        okInk: "#047857",
+        okSoft: "#D1FAE5",
+        warn: "#F59E0B",
+        warnInk: "#92400E",
+        warnSoft: "#FEF3C7",
+        bad: "#EF4444",
+        badInk: "#B91C1C",
+        badSoft: "#FEE2E2",
+        badFaint: "#FFF8F8",
+        plate: "#FFD84D",
+        night: { bg: "#151118", card: "#231D27", line: "#382F3D", text: "#F5EFF4", text2: "#BBB1C1" },
+      },
+      fontFamily: {
+        display: ["Outfit_700Bold"],
+        displaySemi: ["Outfit_600SemiBold"],
+        sans: ["Figtree_400Regular"],
+        sansMedium: ["Figtree_500Medium"],
+        sansSemi: ["Figtree_600SemiBold"],
+        sansBold: ["Figtree_700Bold"],
+        brand: ["CormorantGaramond_700Bold_Italic"],
+      },
+      borderRadius: { card: "20px", sheet: "28px" },
+    },
+  },
+  plugins: [],
+};

@@ -1,0 +1,15 @@
+import { Pressable, View, type ViewProps } from "react-native";
+
+interface Props extends ViewProps { className?: string; onPress?: () => void; tone?: "default" | "alert" | "soft" }
+
+const tones = {
+  default: "bg-white border border-line dark:bg-night-card dark:border-night-line",
+  alert: "bg-badFaint border border-badSoft dark:bg-night-card dark:border-bad/40",
+  soft: "bg-canvas dark:bg-night-card",
+};
+
+export function Card({ className = "", onPress, tone = "default", children, ...rest }: Props) {
+  const cls = `rounded-card p-4 ${tones[tone]} ${className}`;
+  if (onPress) return <Pressable onPress={onPress} className={cls + " active:opacity-90"}>{children}</Pressable>;
+  return <View className={cls} {...rest}>{children}</View>;
+}

@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "HERE",
+    "slug": "here-app",
+    "scheme": "here",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "co.here.app",
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "HERE usa Face ID para que solo tú puedas entrar y apagar una alerta."
+      }
+    },
+    "android": { "package": "co.here.app" },
+    "web": { "bundler": "metro" },
+    "plugins": ["expo-router", "expo-font", "expo-local-authentication"],
+    "experiments": { "typedRoutes": true }
+  }
+}
