@@ -42,6 +42,12 @@ export interface Review {
   date: string;
   text: string;
   tags: string[];
+  /** Foto o avatar de la autora (sin valor si es anónima o la base aún no lo expone). */
+  authorAvatar?: string;
+  /** La escribió la usuaria actual. */
+  mine?: boolean;
+  /** "hace 25 min" */
+  when?: string;
 }
 
 /** Mujer que acompaña un viaje (nombre corto y su foto o avatar). */

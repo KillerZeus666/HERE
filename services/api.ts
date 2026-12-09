@@ -45,6 +45,7 @@ const toDriver = (d: DriverRow): Driver => ({
 const toReview = (r: FeedRow): Review => ({
   id: r.id, plate: r.plate, driverId: r.driver_id, type: r.kind, author: r.author_name ?? "", anon: r.anonymous,
   stars: r.stars, date: reviewDate(r.created_at), text: r.text, tags: r.tags,
+  authorAvatar: r.anonymous ? undefined : r.author_avatar ?? undefined, mine: !!r.is_mine, when: ago(r.created_at),
 });
 
 const toTrip = (t: TripRow): Trip => ({

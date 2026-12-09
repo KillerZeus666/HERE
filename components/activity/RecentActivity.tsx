@@ -55,7 +55,7 @@ function MiniPlate({ plate, country }: { plate: string; country: CountryCode }) 
   );
 }
 
-function KindPill({ kind }: { kind: Activity["kind"] }) {
+export function KindPill({ kind }: { kind: "rec" | "rep" }) {
   const rep = kind === "rep";
   return (
     <View style={{ backgroundColor: rep ? "#FEE2E2" : "#DCFCE7" }} className="flex-row items-center gap-1 rounded-full px-2.5 py-[5px]">
@@ -65,52 +65,80 @@ function KindPill({ kind }: { kind: Activity["kind"] }) {
   );
 }
 
-function ActivityCard({ a, driverName, country, myAvatar }: { a: Activity; driverName?: string; country: CountryCode; myAvatar?: string }) {
-  const rep = a.kind === "rep";
-  // Foto subida o avatar ilustrado de la autora; si es mía y la base aún no la trae, la de mi perfil. Sin foto: inicial.
-  const avatar = a.who ? a.whoAvatar ?? (a.mine ? myAvatar : undefined) : undefined;
-  return (
-    <Pressable accessibilityRole="button" onPress={() => router.push(`/driver/${a.plate}`)}
-      accessibilityLabel={`${rep ? "Alerta" : "Recomendación"} sobre la placa ${a.plate}${driverName ? `, conductor ${driverName}` : ""}: ${a.quote}. ${a.who ?? "Anónima"}, ${a.when}`}
-      style={CARD_SHADOW}
-      className={`mb-3.5 rounded-[20px] border p-4 active:opacity-90 ${rep ? "border-[#FAD1E6] bg-[#FFF8FB] dark:border-bad/40 dark:bg-night-card" : "border-[#F1E6EC] bg-white dark:border-night-line dark:bg-night-card"}`}>
-      {/* Fila 1: placa + conductor · estado */}
-      <View className="flex-row items-center gap-2.5">
-        <MiniPlate plate={a.plate} country={country} />
-        <Text numberOfLines={1} className="flex-1 font-sansSemi text-[14px] text-[#1F2937] dark:text-night-text">{driverName || "Conductor"}</Text>
-        <KindPill kind={a.kind} />
-      </View>
+interface TestimonialProps {
+  kind: "rec" | "rep";
+  quote: string;
+  /** Nombre corto de la autora; null si es anónima. */
+  who: string | null;
+  /** Foto o avatar ilustrado (sin valor: inicial). */
+  avatar?: string;
+  when: string;
+  /** Motivo (reportes). */
+  tag: string;
+  stars?: number;
+  /** Fila superior (placa y conductor en Inicio; solo el estado en la ficha del conductor). */
+  header: React.ReactNode;
+  onPress?: () => void;
+  accessibilityLabel?: string;
+}
 
-      {/* Fila 2: cita */}
+/** Tarjeta de testimonio: encabezado, cita en bloque, autora o Anónima + tiempo, y motivo o estrellas. */
+export function TestimonialCard({ kind, quote, who, avatar, when, tag, stars, header, onPress, accessibilityLabel }: TestimonialProps) {
+  const rep = kind === "rep";
+  const label = accessibilityLabel ?? `${rep ? "Reporte" : "Recomendación"}: ${quote}. ${who ?? "Anónima"}, ${when}`;
+  const cls = `mb-3.5 rounded-[20px] border p-4 ${onPress ? "active:opacity-90 " : ""}${rep ? "border-[#FAD1E6] bg-[#FFF8FB] dark:border-bad/40 dark:bg-night-card" : "border-[#F1E6EC] bg-white dark:border-night-line dark:bg-night-card"}`;
+  const body = (
+    <>
+      {header}
+
       <View className={`mt-3 rounded-[12px] p-3 ${rep ? "bg-[#FFF1F5] dark:bg-night-bg" : "bg-[#F9FAFB] dark:bg-night-bg"}`}>
-        <Text numberOfLines={4} className="font-sans text-[15px] leading-[23px] text-[#1F2937] dark:text-night-text">
-          <Text className="font-display text-[17px] text-brandInk dark:text-pink300">“</Text>{a.quote}<Text className="font-display text-[17px] text-brandInk dark:text-pink300">”</Text>
+        <Text numberOfLines={onPress ? 4 : undefined} className="font-sans text-[15px] leading-[23px] text-[#1F2937] dark:text-night-text">
+          <Text className="font-display text-[17px] text-brandInk dark:text-pink300">“</Text>{quote}<Text className="font-display text-[17px] text-brandInk dark:text-pink300">”</Text>
         </Text>
       </View>
 
-      {/* Fila 3: autora · tiempo | motivo o estrellas */}
       <View className="mt-3 flex-row items-center gap-2">
-        {a.who ? <AvatarFace name={a.who} uri={avatar} size={28} /> : (
+        {who ? <AvatarFace name={who} uri={avatar} size={28} /> : (
           <View className="h-7 w-7 items-center justify-center rounded-full bg-[#E5E7EB] dark:bg-night-line"><EyeOff size={14} color="#6B7280" /></View>
         )}
         <Text numberOfLines={1} className="flex-1 font-sans text-[12.5px] text-[#6B7280] dark:text-night-text2">
-          <Text className="font-sansSemi text-[#374151] dark:text-night-text">{a.who ?? "Anónima"}</Text>  ·  {a.when}
+          <Text className="font-sansSemi text-[#374151] dark:text-night-text">{who ?? "Anónima"}</Text>  ·  {when}
         </Text>
         {rep ? (
           <View className="max-w-[50%] flex-row items-center gap-1 rounded-full bg-[#FEE2E2] px-2.5 py-1">
             <AlertTriangle size={11} color="#B91C1C" strokeWidth={2.5} />
-            <Text numberOfLines={1} className="shrink font-sansSemi text-[12px] text-[#B91C1C]">{a.tag}</Text>
+            <Text numberOfLines={1} className="shrink font-sansSemi text-[12px] text-[#B91C1C]">{tag}</Text>
           </View>
         ) : (
-          <View className="flex-row gap-0.5" accessibilityLabel={`${a.stars ?? 5} de 5 estrellas`}>
+          <View className="flex-row gap-0.5" accessibilityLabel={`${stars ?? 5} de 5 estrellas`}>
             {[1, 2, 3, 4, 5].map((i) => {
-              const on = i <= Math.round(a.stars ?? 5);
+              const on = i <= Math.round(stars ?? 5);
               return <Star key={i} size={14} color={on ? STAR : "#E5E7EB"} fill={on ? STAR : "#E5E7EB"} />;
             })}
           </View>
         )}
       </View>
-    </Pressable>
+    </>
+  );
+  return onPress
+    ? <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={CARD_SHADOW} className={cls}>{body}</Pressable>
+    : <View accessible accessibilityLabel={label} style={CARD_SHADOW} className={cls}>{body}</View>;
+}
+
+function ActivityCard({ a, driverName, country, myAvatar }: { a: Activity; driverName?: string; country: CountryCode; myAvatar?: string }) {
+  // Foto subida o avatar ilustrado de la autora; si es mía y la base aún no la trae, la de mi perfil. Sin foto: inicial.
+  const avatar = a.who ? a.whoAvatar ?? (a.mine ? myAvatar : undefined) : undefined;
+  return (
+    <TestimonialCard kind={a.kind} quote={a.quote} who={a.who} avatar={avatar} when={a.when} tag={a.tag} stars={a.stars}
+      onPress={() => router.push(`/driver/${a.plate}`)}
+      accessibilityLabel={`${a.kind === "rep" ? "Alerta" : "Recomendación"} sobre la placa ${a.plate}${driverName ? `, conductor ${driverName}` : ""}: ${a.quote}. ${a.who ?? "Anónima"}, ${a.when}`}
+      header={
+        <View className="flex-row items-center gap-2.5">
+          <MiniPlate plate={a.plate} country={country} />
+          <Text numberOfLines={1} className="flex-1 font-sansSemi text-[14px] text-[#1F2937] dark:text-night-text">{driverName || "Conductor"}</Text>
+          <KindPill kind={a.kind} />
+        </View>
+      } />
   );
 }
 

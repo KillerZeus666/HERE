@@ -1,18 +1,28 @@
-import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Text, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View, type ViewStyle } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AlertTriangle, CheckCircle2, Info, Plus, Star } from "lucide-react-native";
-import { ReviewForm, ReviewList, VehicleArt } from "@/components/drivers";
-import { BackButton, Button, Card, Plate, Screen, SectionTitle, Sheet, Stars, Tag } from "@/components/ui";
-import { plateCheck, rawOf } from "@/lib/plates";
+import { AlertTriangle, ChevronLeft, MessageSquareText, Plus, ShieldAlert, ShieldCheck, Sparkles, Star } from "lucide-react-native";
+import { KindPill, TestimonialCard } from "@/components/activity";
+import { ReviewForm, VehicleArt } from "@/components/drivers";
+import { goBack, Sheet } from "@/components/ui";
+import { tap } from "@/lib/haptics";
+import { COUNTRIES, plateCheck, rawOf } from "@/lib/plates";
 import { fmtRating, rating, totalReviews } from "@/lib/rating";
 import { useApp } from "@/lib/store";
 import { colors } from "@/lib/theme";
-import type { PlatformName, VehicleType } from "@/lib/types";
+import type { CountryCode, PlatformName, Review, VehicleType } from "@/lib/types";
 
+const VIVID = "#E91E8C";
+const STAR = "#F59E0B";
 const isToday = (ms: number) => new Date(ms).toDateString() === new Date().toDateString();
+
+/** Sombras en línea (ver la nota de Segmented sobre shadow-* dinámico en NativeWind). */
+const SOFT: ViewStyle = { shadowColor: "#7A2150", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.08, shadowRadius: 10, elevation: 2 };
+const TAB_ON: ViewStyle = { shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.08, shadowRadius: 3, elevation: 2 };
+
+type Filter = "all" | "rec" | "rep";
 
 /**
  * Ficha del conductor por placa. Si la placa aún no está en `drivers` (placa nueva de un viaje),
@@ -24,6 +34,7 @@ export default function DriverDetail() {
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const [looking, setLooking] = useState(true);
+  const [filter, setFilter] = useState<Filter>("all");
   const raw = rawOf(param ?? "");
 
   const d = drivers.find((x) => rawOf(x.plate) === raw);
@@ -43,7 +54,8 @@ export default function DriverDetail() {
   const type: VehicleType = d?.type ?? mine?.vehicleType ?? "car";
   const platform: PlatformName = d?.platform ?? mine?.platform ?? net?.platform ?? "Taxi";
   const tripName = mine?.driverName.trim() || undefined;
-  const name = d && d.name !== "Sin nombre" ? d.name : tripName ?? "Vehículo registrado en viaje";
+  const name = d && d.name !== "Sin nombre" ? d.name : tripName ?? "Conductor sin registro previo";
+  const vehicle = d && !/sin registrar/i.test(d.vehicle) ? d.vehicle : "Vehículo reportado en viaje";
   const check = plateCheck(user.country, raw, type);
   const shown = check.full ? check.formatted : d?.plate ?? param ?? "";
 
@@ -53,100 +65,112 @@ export default function DriverDetail() {
   const alerts = d?.alerts ?? 0;
   const trips = d ? Math.max(d.trips, mine || net ? 1 : 0) : mine || net ? 1 : 0;
   const newHere = !d || isToday(d.sinceAt);
-  const list = d ? reviews.filter((r) => r.driverId === d.id) : [];
+  const fresh = total === 0 && alerts === 0;
 
-  const status =
-    alerts >= 3 ? { tone: "bad", label: `${alerts} reportes de alerta`, Icon: AlertTriangle }
-    : alerts > 0 ? { tone: "warn", label: alerts === 1 ? "1 reporte de alerta" : `${alerts} reportes de alerta`, Icon: AlertTriangle }
-    : total === 0 ? { tone: "info", label: "Sin historial previo en HERE · Sé la primera en calificar", Icon: Info }
-    : avg >= 4 ? { tone: "ok", label: "Recomendado · sin reportes de alerta", Icon: CheckCircle2 }
-    : { tone: "info", label: "Sin reportes de alerta", Icon: Info };
-  const pill = {
-    bad: ["bg-badSoft", "text-badInk", colors.badInk],
-    warn: ["bg-warnSoft", "text-warnInk", colors.warnInk],
-    ok: ["bg-okSoft", "text-okInk", colors.okInk],
-    info: ["bg-white dark:bg-night-card", "text-ink2 dark:text-night-text2", colors.ink2],
-  }[status.tone]!;
+  const list = useMemo(() => (d ? reviews.filter((r) => r.driverId === d.id) : []), [d, reviews]);
+  const lists = useMemo(() => ({ all: list, rec: list.filter((r) => r.type === "rec"), rep: list.filter((r) => r.type === "rep") }), [list]);
+  const shownList = lists[filter];
 
   const author = (() => { const [a, b] = user.name.trim().split(/\s+/); return b ? `${a} ${b[0]}.` : a ?? ""; })();
 
+  const back = (
+    <Pressable accessibilityRole="button" accessibilityLabel="Volver" onPress={() => goBack()} hitSlop={6} style={SOFT}
+      className="h-11 w-11 items-center justify-center rounded-full bg-white active:opacity-80 dark:bg-night-card">
+      <ChevronLeft size={24} color={colors.ink} />
+    </Pressable>
+  );
+
   if (!d && looking && !mine && !net) return (
-    <Screen><View className="p-5"><BackButton /></View><ActivityIndicator className="mt-10" color={colors.brand} /></Screen>
+    <View style={{ paddingTop: insets.top + 8 }} className="flex-1 bg-canvas px-5 dark:bg-night-bg">
+      {back}
+      <ActivityIndicator className="mt-16" color={VIVID} />
+    </View>
   );
 
   return (
     <View className="flex-1 bg-canvas dark:bg-night-bg">
-      <Screen edges={["top"]}>
-        {/* Cabecera ilustrada */}
-        <LinearGradient colors={["#FFF1F8", "#FBD0EB"]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} style={{ marginHorizontal: 20, marginTop: 8, borderRadius: 28, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 20 }}>
-          <BackButton />
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 120 + insets.bottom }}>
+        {/* ── Cabecera: degradado, carro, placa, identidad y estado */}
+        <LinearGradient colors={["#FFF0F7", "#FFFFFF"]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }}
+          style={{ paddingTop: insets.top + 8, paddingBottom: 22, paddingHorizontal: 20 }}>
+          <View className="flex-row">{back}</View>
           <View className="items-center">
-            <VehicleArt vehicle={d?.vehicle ?? ""} moto={type === "moto"} size={140} />
-            <View className="mt-2"><Plate plate={shown} size="lg" moto={type === "moto"} country={user.country} /></View>
+            <VehicleArt vehicle={d?.vehicle ?? ""} moto={type === "moto"} size={230} road />
+            <View className="-mt-1"><HeroPlate plate={shown} country={user.country} moto={type === "moto"} /></View>
+
+            <Text accessibilityRole="header" className="mt-4 text-center font-display text-[23px] leading-[29px] text-[#111827] dark:text-night-text">{name}</Text>
+            <View className="mt-2 flex-row flex-wrap items-center justify-center gap-2">
+              <View className="rounded-full bg-[#111827] px-3 py-1"><Text className="font-sansBold text-[12px] text-white">{platform}</Text></View>
+              <Text className="font-sans text-[14px] text-[#4B5563] dark:text-night-text2">{vehicle}</Text>
+            </View>
+            <View className="mt-3.5"><StatusPill alerts={alerts} fresh={fresh} /></View>
           </View>
         </LinearGradient>
 
-        {/* Identidad */}
-        <View className="mt-4 items-center px-5">
-          <Text accessibilityRole="header" className="text-center font-display text-[22px] text-ink dark:text-night-text">{name}</Text>
-          <View className="mt-1.5 flex-row flex-wrap items-center justify-center gap-2">
-            <View className="rounded-full bg-[#111827] px-3 py-1"><Text className="font-sansSemi text-[12px] text-white">{platform}</Text></View>
-            {d && !/sin registrar/i.test(d.vehicle) ? <Text className="font-sans text-[14px] text-ink2 dark:text-night-text2">{d.vehicle}</Text> : null}
-          </View>
-          <View className={`mt-3 flex-row items-center gap-1.5 rounded-full border border-line px-3 py-1.5 dark:border-night-line ${pill[0]}`}>
-            <status.Icon size={14} color={pill[2]} />
-            <Text className={`shrink font-sansSemi text-[12px] ${pill[1]}`}>{status.label}</Text>
-          </View>
-        </View>
-
-        {/* Métricas */}
-        <View className="mt-5 px-5">
-          <Card className="flex-row py-3">
-            <Metric value={total ? fmtRating(avg) : "Nuevo"} label="calificación" icon={<Star size={16} color="#F5B700" fill="#F5B700" />} />
-            <View className="w-px bg-line dark:bg-night-line" />
+        {/* ── Métricas */}
+        <View className="mt-2 px-5">
+          <View style={SOFT} className="flex-row rounded-[20px] border border-[#F1E6EC] bg-white py-3.5 dark:border-night-line dark:bg-night-card">
+            <Metric value={total ? fmtRating(avg) : "Nuevo"} label="calificación" icon={<Star size={17} color={STAR} fill={STAR} />} />
+            <View className="my-1 w-px bg-[#F1E6EC] dark:bg-night-line" />
             <Metric value={String(trips)} label={trips === 1 ? "viaje" : "viajes"} />
-            <View className="w-px bg-line dark:bg-night-line" />
-            <Metric value={String(alerts)} label="alertas" icon={<AlertTriangle size={16} color={alerts ? colors.badInk : colors.ink2} />} danger={alerts >= 3} />
-          </Card>
-          <Text className="mt-2 text-center font-sans text-[12px] text-ink2 dark:text-night-text2">
-            {newHere ? "Primer viaje reportado hoy" : `En HERE desde ${d!.since}`}
+            <View className="my-1 w-px bg-[#F1E6EC] dark:bg-night-line" />
+            <Metric value={String(alerts)} label={alerts === 1 ? "alerta" : "alertas"} danger={alerts > 0}
+              icon={<AlertTriangle size={17} color={alerts ? "#B91C1C" : "#9CA3AF"} />} />
+          </View>
+          <Text className="mt-2 text-center font-sans text-[12.5px] text-[#6B7280] dark:text-night-text2">
+            {newHere ? "Primer viaje registrado hoy" : `En HERE desde ${d!.since}`}
           </Text>
         </View>
 
-        {/* Desglose de calificaciones */}
+        {/* ── Distribución de calificaciones */}
         <View className="mt-4 px-5">
-          <Card className="flex-row items-center gap-4">
-            <View className="w-24 items-center">
-              <Text className="font-display text-[40px] text-ink dark:text-night-text">{total ? fmtRating(avg) : "0,0"}</Text>
-              <Stars value={avg} size={12} />
-              <Text className="mt-1 font-sans text-[12px] text-ink2 dark:text-night-text2">{total} {total === 1 ? "reseña" : "reseñas"}</Text>
+          <View style={SOFT} className="flex-row items-center gap-4 rounded-[20px] border border-[#F1E6EC] bg-white p-4 dark:border-night-line dark:bg-night-card">
+            <View className="w-[92px] items-center">
+              <Text className="font-display text-[42px] leading-[48px] text-[#111827] dark:text-night-text">{total ? fmtRating(avg) : "0,0"}</Text>
+              <View className="flex-row gap-0.5" accessibilityLabel={`${fmtRating(avg)} de 5 estrellas`}>
+                {[1, 2, 3, 4, 5].map((i) => {
+                  const on = total > 0 && i <= Math.round(avg);
+                  return <Star key={i} size={13} color={on ? STAR : "#E5E7EB"} fill={on ? STAR : "#E5E7EB"} />;
+                })}
+              </View>
+              <Text className="mt-1 font-sans text-[12px] text-[#6B7280] dark:text-night-text2">{total} {total === 1 ? "calificación" : "calificaciones"}</Text>
             </View>
-            <View className="flex-1 gap-1.5" accessibilityLabel={`Calificaciones: ${dist.map((c, i) => `${5 - i} estrellas, ${c}`).join("; ")}`}>
+            <View className="flex-1 gap-2" accessibilityLabel={`Calificaciones: ${dist.map((c, i) => `${5 - i} estrellas, ${c}`).join("; ")}`}>
               {dist.map((c, i) => (
                 <View key={i} className="flex-row items-center gap-2">
-                  <Text className="w-3 font-sansSemi text-[12px] text-ink2 dark:text-night-text2">{5 - i}</Text>
-                  <View className="h-2 flex-1 overflow-hidden rounded-full bg-line dark:bg-night-line">
-                    <View style={{ width: `${total ? (c / total) * 100 : 0}%` }} className="h-full rounded-full bg-brand" />
+                  <Text className="w-3 text-right font-sansSemi text-[12px] text-[#4B5563] dark:text-night-text2">{5 - i}</Text>
+                  <View className="h-2 flex-1 overflow-hidden rounded-full bg-[#F3F4F6] dark:bg-night-line">
+                    <View style={{ width: `${total ? (c / total) * 100 : 0}%`, backgroundColor: VIVID }} className="h-full rounded-full" />
                   </View>
-                  <Text className="w-6 text-right font-sans text-[12px] text-ink2 dark:text-night-text2">{c}</Text>
+                  <Text className="w-6 text-right font-sans text-[12px] text-[#6B7280] dark:text-night-text2">{c}</Text>
                 </View>
               ))}
             </View>
-          </Card>
+          </View>
         </View>
 
-        {d && Object.keys(d.tags).length ? <View className="mt-4 flex-row flex-wrap gap-1.5 px-5">{Object.entries(d.tags).sort((a, b) => b[1] - a[1]).map(([t, c]) => <Tag key={t} label={t} count={c} />)}</View> : null}
-        <SectionTitle title="Testimonios" />
-        <View className="px-5"><ReviewList reviews={list} /></View>
-      </Screen>
+        {/* ── Testimonios */}
+        <View className="mt-7 px-5">
+          <Text accessibilityRole="header" className="font-display text-[19px] text-[#111827] dark:text-night-text">Testimonios de la comunidad</Text>
+          <SegmentedTabs value={filter} onChange={setFilter}
+            options={[["all", "Todos", lists.all.length], ["rec", "Recomend.", lists.rec.length], ["rep", "Reportes", lists.rep.length]]} />
+          {shownList.length ? shownList.map((r) => <ReviewCard key={r.id} r={r} myAvatar={user.avatarUrl} />) : <EmptyState filter={filter} fresh={fresh} />}
+        </View>
+      </ScrollView>
 
-      {/* CTA fijo */}
-      <View style={{ paddingBottom: Math.max(insets.bottom, 12) }} className="absolute bottom-0 left-0 right-0 border-t border-line bg-white px-5 pt-3 dark:border-night-line dark:bg-night-card">
-        <Button title="Agregar reporte o calificación" icon={Plus} accessibilityHint={`Califica o reporta la placa ${shown}`} onPress={() => setOpen(true)} />
+      {/* ── CTA fijo */}
+      <View style={{ paddingBottom: Math.max(insets.bottom, 12) }} className="absolute bottom-0 left-0 right-0 border-t border-[#F1E6EC] bg-white px-5 pt-3 dark:border-night-line dark:bg-night-card">
+        <Pressable accessibilityRole="button" accessibilityLabel="Agregar reporte o calificación" accessibilityHint={`Califica o reporta la placa ${shown}`}
+          onPress={() => { tap(); setOpen(true); }} style={{ backgroundColor: VIVID }}
+          className="min-h-[56px] flex-row items-center justify-center gap-2 rounded-2xl px-5 active:opacity-85">
+          <Plus size={22} color="#fff" />
+          <Text className="font-sansBold text-[18px] text-white">Agregar reporte o calificación</Text>
+        </Pressable>
       </View>
 
       <Sheet visible={open} title={`Calificar · ${shown}`} onClose={() => setOpen(false)}>
         <ReviewForm plate={shown} author={author} onSubmit={(r) => {
+          // Si la placa no existía, addReview la registra (RPC ensure_driver) con la plataforma, tipo y nombre del viaje.
           addReview({ ...r, driverId: d?.id, tripId: mine?.id, platform, vehicleType: type, driverName: tripName })
             .then(() => { setOpen(false); return lookupDriver(raw); })
             .catch((e) => Alert.alert("No pudimos publicar", e?.message ?? "Intenta de nuevo."));
@@ -156,14 +180,104 @@ export default function DriverDetail() {
   );
 }
 
+/** Placa protagonista estilo Colombia: franja amarilla vertical con el país + código en negrita espaciada. */
+function HeroPlate({ plate, country, moto }: { plate: string; country: CountryCode; moto?: boolean }) {
+  const tag = COUNTRIES[country].tag;
+  return (
+    <View accessibilityLabel={`Placa ${plate}`} style={{ shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 6, elevation: 3 }}
+      className="h-[52px] flex-row overflow-hidden rounded-[12px] border border-[#D1D5DB] bg-white">
+      <View style={{ backgroundColor: "#FACC15", width: 24 }} className="items-center justify-center">
+        <Text style={{ transform: [{ rotate: "-90deg" }], width: 52 }} className="text-center font-sansBold text-[10px] tracking-[1px] text-[#422006]">
+          {moto ? `${tag}·MOTO` : tag}
+        </Text>
+      </View>
+      <View className="justify-center px-4">
+        <Text style={{ letterSpacing: 3, fontVariant: ["tabular-nums"] }} className="font-display text-[28px] text-[#111827]">{plate.replace(/-/g, " ")}</Text>
+      </View>
+    </View>
+  );
+}
+
+function StatusPill({ alerts, fresh }: { alerts: number; fresh: boolean }) {
+  const s = alerts > 0
+    ? { bg: "#FEE2E2", fg: "#B91C1C", Icon: ShieldAlert, label: `Con reportes de alerta (${alerts})` }
+    : fresh
+      ? { bg: "#FCE7F3", fg: "#9D174D", Icon: Sparkles, label: "Sin historial previo en HERE · Sé la primera en calificar" }
+      : { bg: "#059669", fg: "#FFFFFF", Icon: ShieldCheck, label: "Recomendado · sin reportes de alerta" };
+  return (
+    <View accessibilityLabel={s.label} style={{ backgroundColor: s.bg }} className="max-w-[340px] flex-row items-center gap-1.5 rounded-full px-3.5 py-2">
+      <s.Icon size={15} color={s.fg} strokeWidth={2.4} />
+      <Text style={{ color: s.fg }} className="shrink font-sansBold text-[12.5px]">{s.label}</Text>
+    </View>
+  );
+}
+
 function Metric({ value, label, icon, danger }: { value: string; label: string; icon?: React.ReactNode; danger?: boolean }) {
   return (
     <View className="flex-1 items-center" accessible accessibilityLabel={`${value} ${label}`}>
       <View className="flex-row items-center gap-1">
         {icon}
-        <Text className={`font-display text-[22px] ${danger ? "text-badInk" : "text-ink dark:text-night-text"}`}>{value}</Text>
+        <Text className={`font-display text-[22px] ${danger ? "text-[#B91C1C]" : "text-[#111827] dark:text-night-text"}`}>{value}</Text>
       </View>
-      <Text className="font-sans text-[12px] text-ink2 dark:text-night-text2">{label}</Text>
+      <Text className="font-sans text-[12px] text-[#6B7280] dark:text-night-text2">{label}</Text>
+    </View>
+  );
+}
+
+/** Control segmentado: contenedor suave, opción activa blanca con sombra y texto en negrita. */
+function SegmentedTabs({ value, onChange, options }: { value: Filter; onChange: (f: Filter) => void; options: [Filter, string, number][] }) {
+  return (
+    <View accessibilityRole="tablist" className="mb-4 mt-3 flex-row rounded-[14px] bg-[#F3F4F6] p-1 dark:bg-night-card">
+      {options.map(([k, label, n]) => {
+        const on = k === value;
+        return (
+          <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={`${label}, ${n}`}
+            onPress={() => { if (!on) { tap(); onChange(k); } }}
+            style={on ? TAB_ON : undefined}
+            className={`h-10 flex-1 flex-row items-center justify-center gap-1.5 rounded-[10px] ${on ? "bg-white dark:bg-night-bg" : ""}`}>
+            <Text numberOfLines={1} className={`text-[13.5px] ${on ? "font-sansBold text-[#111827] dark:text-night-text" : "font-sansSemi text-[#6B7280] dark:text-night-text2"}`}>{label}</Text>
+            <View className={`min-w-[20px] items-center rounded-full px-1.5 py-[1px] ${on ? (k === "rep" && n ? "bg-[#FEE2E2]" : "bg-[#FCE7F3]") : "bg-[#E5E7EB] dark:bg-night-line"}`}>
+              <Text className={`font-sansBold text-[11px] ${on ? (k === "rep" && n ? "text-[#B91C1C]" : "text-[#9D174D]") : "text-[#6B7280] dark:text-night-text2"}`}>{n}</Text>
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function ReviewCard({ r, myAvatar }: { r: Review; myAvatar?: string }) {
+  const who = r.anon ? null : r.author || null;
+  const avatar = who ? r.authorAvatar ?? (r.mine ? myAvatar : undefined) : undefined;
+  const when = r.when ?? r.date;
+  return (
+    <TestimonialCard kind={r.type} quote={r.text} who={who} avatar={avatar} when={when}
+      tag={r.tags[0] ?? (r.type === "rep" ? "Reporte" : "Recomendación")} stars={r.stars}
+      header={
+        <View className="flex-row items-center justify-between">
+          <KindPill kind={r.type} />
+          <Text className="font-sans text-[12px] text-[#9CA3AF] dark:text-night-text2">{r.date}</Text>
+        </View>
+      } />
+  );
+}
+
+function EmptyState({ filter, fresh }: { filter: Filter; fresh: boolean }) {
+  const text = fresh && filter === "all"
+    ? { title: "Aún no hay testimonios", body: "Esta placa es nueva en HERE. Tu experiencia ayuda a otras mujeres a viajar seguras." }
+    : filter === "rep"
+      ? { title: "Sin reportes de alerta para este vehículo", body: "Nadie ha reportado situaciones de riesgo con esta placa." }
+      : filter === "rec"
+        ? { title: "Aún no hay recomendaciones", body: "Si tu viaje fue bueno, cuéntalo y recomiéndalo." }
+        : { title: "Aún no hay testimonios", body: "Sé la primera en contar cómo fue tu viaje." };
+  const Icon = filter === "rep" ? ShieldCheck : MessageSquareText;
+  return (
+    <View className="items-center rounded-[20px] border border-dashed border-[#F1D5E4] bg-white px-6 py-8 dark:border-night-line dark:bg-night-card">
+      <View className={`h-12 w-12 items-center justify-center rounded-full ${filter === "rep" ? "bg-[#DCFCE7]" : "bg-[#FCE7F3]"}`}>
+        <Icon size={22} color={filter === "rep" ? "#15803D" : "#9D174D"} />
+      </View>
+      <Text className="mt-3 text-center font-sansBold text-[15px] text-[#111827] dark:text-night-text">{text.title}</Text>
+      <Text className="mt-1 text-center font-sans text-[13px] leading-[19px] text-[#6B7280] dark:text-night-text2">{text.body}</Text>
     </View>
   );
 }
