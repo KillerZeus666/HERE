@@ -1,17 +1,17 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Pressable, ScrollView, Text, View, type ViewStyle } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColorScheme } from "nativewind";
 import { Bell, ChevronRight, Navigation, Plus } from "lucide-react-native";
+import { RecentActivity } from "@/components/activity";
 import { NotificationCenter } from "@/components/notifications";
 import { AvatarEditorSheet } from "@/components/profile";
 import { ActiveTripCard } from "@/components/trips";
-import { Avatar, Card, Logo, Plate, SectionTitle, Tag, VerifiedBadge, VerifiedSeal } from "@/components/ui";
+import { Avatar, Logo, SectionTitle, VerifiedBadge, VerifiedSeal } from "@/components/ui";
 import { COUNTRIES } from "@/lib/plates";
 import { useApp } from "@/lib/store";
 import { colors } from "@/lib/theme";
-import { ACTIVITY_LIMIT } from "@/services/api";
 
 /** Sombra del header al desplazarse (en línea: ver la nota de Segmented sobre shadow-* dinámico). */
 const HEADER_SHADOW: ViewStyle = { shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 3 };
@@ -19,13 +19,14 @@ const VIVID = "#E91E8C";
 
 /** Inicio: header fijo, saludo, mi viaje en curso, viajes activos de la red y actividad reciente. */
 export default function Home() {
-  const { user, trip, watching, toggleWatch, networkTrips: trips, activity, unreadCount } = useApp();
+  const { user, trip, watching, toggleWatch, networkTrips: trips, activity, drivers, unreadCount } = useApp();
   const insets = useSafeAreaInsets();
   const dark = useColorScheme().colorScheme === "dark";
   const [editingAvatar, setEditingAvatar] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const recent = activity.slice(0, ACTIVITY_LIMIT); // ya vienen del más reciente al más antiguo
+  // Nombre del conductor para la Actividad reciente si la base aún no lo trae en reviews_feed.
+  const driverNames = useMemo(() => Object.fromEntries(drivers.map((d) => [d.id, d.name])), [drivers]);
 
   const first = user.name.split(" ")[0];
   const n = trips.length;
@@ -100,14 +101,7 @@ export default function Home() {
 
         <SectionTitle title="Actividad reciente" />
         <View className="px-5">
-          {!recent.length ? <Text className="py-4 text-center font-sans text-[14px] text-ink2 dark:text-night-text2">Aún no hay testimonios en tu país.</Text> : null}
-          {recent.map((a) => (
-            <Card key={a.id} tone={a.kind === "rep" ? "alert" : "default"} className="mb-3" accessibilityLabel={`${a.kind === "rep" ? "Reporte" : "Recomendación"} sobre la placa ${a.plate}: ${a.quote}`} onPress={() => router.push(`/driver/${a.plate}`)}>
-              <View className="flex-row items-center justify-between"><Plate plate={a.plate} size="sm" /><Text className="font-sans text-[12px] text-ink2 dark:text-night-text2">{a.when}</Text></View>
-              <Text className="mt-2 font-sans text-[15px] leading-[22px] text-ink dark:text-night-text">“{a.quote}”</Text>
-              <View className="mt-2 flex-row items-center justify-between"><Tag label={a.tag} /><Text className="font-sans text-[12px] text-ink2 dark:text-night-text2">{a.who ?? "Anónima"}</Text></View>
-            </Card>
-          ))}
+          <RecentActivity items={activity} country={user.country} driverNames={driverNames} />
         </View>
       </ScrollView>
       <AvatarEditorSheet visible={editingAvatar} onClose={() => setEditingAvatar(false)} />

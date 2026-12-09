@@ -58,7 +58,8 @@ interface AppState {
   addContact: (c: Pick<Contact, "name" | "rel" | "phone">) => void;
   updateContact: (id: string, patch: Partial<Contact>) => void;
   removeContact: (id: string) => void;
-  toggleWatch: (tripId: string) => void;
+  /** Acompañar o dejar de acompañar. Optimista; ignora toques repetidos mientras el anterior está en curso. */
+  toggleWatch: (tripId: string) => Promise<void>;
   /** Bandeja de la campana (más reciente primero). */
   notifications: AppNotification[];
   unreadCount: number;
@@ -313,6 +314,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  // Acompañar: el cambio se ve al instante; si el servidor falla se revierte. Un toque a la vez por viaje.
+  const watchingRef = useRef(watching);
+  watchingRef.current = watching;
+  const watchInFlight = useRef(new Set<string>());
+  const toggleWatch = useCallback(async (id: string) => {
+    if (!uid || watchInFlight.current.has(id)) return;
+    watchInFlight.current.add(id);
+    const on = !watchingRef.current.includes(id);
+    setWatchingIds((w) => (on ? [...w.filter((x) => x !== id), id] : w.filter((x) => x !== id)));
+    try {
+      await api.setWatching(id, on, uid);
+      loadNetwork().catch(() => {}); // caras y conteo de "la acompañan" en Inicio
+    } catch (e) {
+      setWatchingIds((w) => (on ? w.filter((x) => x !== id) : [...w.filter((x) => x !== id), id]));
+      fail("No pudimos actualizar")(e);
+    } finally {
+      watchInFlight.current.delete(id);
+    }
+  }, [uid, loadNetwork]);
+
   const value = useMemo<AppState>(() => ({
     ready, hasSession: !!session, unlocked, profileLoaded, signedIn, userId: uid, user, drivers, reviews, activity, networkTrips, contacts, trip, myPosition, watching, authRedirect,
     notifications: notif.items, unreadCount: notif.unread, markNotificationsRead: notif.markAllRead, removeNotification: notif.remove, clearNotifications: notif.clear,
@@ -326,14 +347,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setContacts((cs) => cs.filter((c) => c.id !== id));
       api.removeContact(id).catch((e) => { setContacts(before); fail("No pudimos quitar el contacto")(e); });
     },
-    toggleWatch: (id) => {
-      if (!uid) return;
-      const on = !watching.includes(id);
-      setWatchingIds((w) => (on ? [...w, id] : w.filter((x) => x !== id)));
-      api.setWatching(id, on, uid).catch((e) => { setWatchingIds((w) => (on ? w.filter((x) => x !== id) : [...w, id])); fail("No pudimos actualizar")(e); });
-    },
+    toggleWatch,
   }), [ready, session, unlocked, profileLoaded, signedIn, user, drivers, reviews, activity, networkTrips, contacts, trip, myPosition, watching, authRedirect,
-    sendCode, verifyCode, signOut, refreshProfile, submitVerification, setAvatar, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, lookupDriver, updateContact, uid,
+    sendCode, verifyCode, signOut, refreshProfile, submitVerification, setAvatar, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, lookupDriver, updateContact, toggleWatch, uid,
     notif.items, notif.unread, notif.markAllRead, notif.remove, notif.clear]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

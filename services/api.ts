@@ -15,7 +15,8 @@ const ok = <T,>({ data, error }: { data: T; error: unknown }): T => {
 // ───────────────────────────────────────────── filas de la base
 interface ProfileRow { id: string; full_name: string; phone: string | null; email: string | null; country: CountryCode; verification_status: UserProfile["verificationStatus"]; avatar_url: string | null }
 interface DriverRow { id: string; plate: string; name: string; platform: PlatformName; vehicle_type: VehicleType; vehicle: string; dist: number[]; alerts: number; trips?: number; since: string; last_activity_at: string; tags: Record<string, number> }
-interface FeedRow { id: string; driver_id: string; plate: string; kind: "rec" | "rep"; stars: number; text: string; tags: string[]; anonymous: boolean; author_name: string | null; created_at: string }
+interface FeedRow { id: string; driver_id: string; plate: string; kind: "rec" | "rep"; stars: number; text: string; tags: string[]; anonymous: boolean; author_name: string | null; created_at: string;
+  /** Desde la migración 20261214000001. */ driver_name?: string | null; author_avatar?: string | null }
 interface TripRow {
   id: string; user_id: string; driver_id: string | null; plate: string; driver_name: string; platform: PlatformName; vehicle_type: VehicleType; origin: string; destination: string;
   visibility: Visibility; notify: boolean; share_link: string | null; status: string; started_at: string;
@@ -185,16 +186,25 @@ export async function postReview(r: { driverId: string; tripId?: string; type: "
   }));
 }
 
-/** "Actividad reciente" muestra solo los últimos 6, del más reciente al más antiguo. */
+/** "Actividad reciente": máximo 6 por pestaña (Todo, Alertas, Recomendaciones), del más reciente al más antiguo. */
 export const ACTIVITY_LIMIT = 6;
 
+const toActivity = (r: FeedRow): Activity => ({
+  id: r.id, plate: r.plate, driverId: r.driver_id, driverName: r.driver_name ?? undefined, kind: r.kind, quote: r.text, stars: r.stars,
+  tag: r.tags[0] ?? (r.kind === "rep" ? "Reporte" : "Recomendación"),
+  who: r.anonymous ? null : r.author_name, whoAvatar: r.anonymous ? undefined : r.author_avatar ?? undefined,
+  when: ago(r.created_at), at: Date.parse(r.created_at),
+});
+
+/**
+ * Los 6 reportes y las 6 recomendaciones más recientes del país (hasta 12, ordenados).
+ * "Todo" toma los 6 primeros de la mezcla: siempre están entre estos 12.
+ */
 export async function fetchActivity(country: CountryCode): Promise<Activity[]> {
-  const rows = ok(await supabase.from("reviews_feed").select("*").eq("country", country).order("created_at", { ascending: false }).limit(ACTIVITY_LIMIT).returns<FeedRow[]>());
-  return (rows ?? []).map((r) => ({
-    id: r.id, plate: r.plate, kind: r.kind, quote: r.text, stars: r.stars,
-    tag: r.tags[0] ?? (r.kind === "rep" ? "Reporte" : "Recomendación"),
-    who: r.anonymous ? null : r.author_name, when: ago(r.created_at),
-  }));
+  const kind = (k: "rec" | "rep") => supabase.from("reviews_feed").select("*").eq("country", country).eq("kind", k)
+    .order("created_at", { ascending: false }).limit(ACTIVITY_LIMIT).returns<FeedRow[]>();
+  const [rec, rep] = await Promise.all([kind("rec"), kind("rep")]);
+  return [...(ok(rec) ?? []), ...(ok(rep) ?? [])].map(toActivity).sort((a, b) => b.at - a.at);
 }
 
 // ───────────────────────────────────────────── viajes de la red
@@ -234,12 +244,20 @@ export async function fetchTripCompanions(tripId: string): Promise<TripCompanion
   return ((data ?? []) as CompanionRow[]).map((r) => ({ userId: r.user_id, name: r.name, avatar: r.avatar ?? undefined, verified: r.verified, since: Date.parse(r.since) }));
 }
 
-/** Cambios del viaje y de sus acompañantes en vivo. Las bajas (DELETE) no se filtran por viaje en Realtime: se recarga igual. */
-export function subscribeTrip(tripId: string, onChange: () => void) {
+/**
+ * Cambios del viaje y de sus acompañantes en vivo.
+ * trip_watchers: todos los eventos filtrados por trip_id (la clave primaria incluye trip_id, así que las bajas
+ * también traen el filtro). Por si el servidor no filtra los DELETE, se escuchan además sin filtro y se
+ * descartan los de otros viajes.
+ */
+export function subscribeTrip(tripId: string, on: { trip?: () => void; watchers: () => void }) {
   const ch = supabase.channel(`trip:${tripId}:${Math.random().toString(36).slice(2, 8)}`)
-    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "trips", filter: `id=eq.${tripId}` }, onChange)
-    .on("postgres_changes", { event: "INSERT", schema: "public", table: "trip_watchers", filter: `trip_id=eq.${tripId}` }, onChange)
-    .on("postgres_changes", { event: "DELETE", schema: "public", table: "trip_watchers" }, onChange)
+    .on("postgres_changes", { event: "UPDATE", schema: "public", table: "trips", filter: `id=eq.${tripId}` }, () => on.trip?.())
+    .on("postgres_changes", { event: "*", schema: "public", table: "trip_watchers", filter: `trip_id=eq.${tripId}` }, () => on.watchers())
+    .on("postgres_changes", { event: "DELETE", schema: "public", table: "trip_watchers" }, (msg) => {
+      const old = msg.old as { trip_id?: string } | undefined;
+      if (!old?.trip_id || old.trip_id === tripId) on.watchers();
+    })
     .subscribe();
   return () => { void supabase.removeChannel(ch); };
 }

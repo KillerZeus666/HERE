@@ -95,12 +95,22 @@ export interface NetworkTrip {
 export interface Activity {
   id: string;
   plate: string;
+  driverId: string;
+  /** Nombre del conductor (si la base lo trae; si no, se busca en la lista de conductores). */
+  driverName?: string;
   kind: "rec" | "rep";
   quote: string;
+  /** Motivo principal (primer tag) o "Reporte" / "Recomendación". */
   tag: string;
   stars?: number;
+  /** Nombre corto de la autora; null si es anónima. */
   who: string | null;
+  /** Foto o avatar de la autora (null si es anónima o la base aún no lo expone). */
+  whoAvatar?: string;
+  /** "hace 25 min" */
   when: string;
+  /** ms, para ordenar. */
+  at: number;
 }
 
 export type ContactRole = "main" | "backup";

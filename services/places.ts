@@ -88,6 +88,24 @@ export async function placeDetails(s: Suggestion, sessionToken: string): Promise
   return { label: s.title && d.formattedAddress && !d.formattedAddress.startsWith(s.title) ? `${s.title}, ${d.formattedAddress}` : d.formattedAddress ?? label, lat: d.location.latitude, lng: d.location.longitude };
 }
 
+// ───────────────────────────────────────────── texto → coordenadas (viajes sin coordenadas guardadas)
+const geoCache = new Map<string, Promise<LatLng | null>>();
+
+/**
+ * Ubica una dirección escrita (p. ej. "Carrera 80J # 12-30") con Photon, gratis y sin cobrar Google.
+ * Null si no la encuentra. Se cachea por texto durante la sesión.
+ */
+export function geocodeText(text: string, near: LatLng = BOGOTA): Promise<LatLng | null> {
+  const q = text.trim();
+  if (q.length < 4) return Promise.resolve(null);
+  let p = geoCache.get(q);
+  if (!p) {
+    p = searchPhoton(q, near).then((r) => r[0]?.coords ?? null).catch(() => null);
+    geoCache.set(q, p);
+  }
+  return p;
+}
+
 // ───────────────────────────────────────────── APIs de Google no activadas
 // Geocoding y Directions responden HTTP 200 con status "REQUEST_DENIED" si la API no está
 // activada en Google Cloud (o 403 en algunos casos). Tras una negativa no se vuelve a intentar

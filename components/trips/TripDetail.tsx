@@ -1,17 +1,19 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ChevronRight, HeartHandshake, LogOut, MapPin, MessageCircle, Phone, ShieldAlert, ShieldCheck, Users } from "lucide-react-native";
+import { ChevronRight, Clock, HeartHandshake, LogOut, MapPin, Route as RouteIcon, Timer, MessageCircle, Phone, ShieldAlert, ShieldCheck, Users } from "lucide-react-native";
 import { BiometricButton } from "@/components/auth";
 import { AvatarFace, BackButton, Button, Card, Plate, Sheet, VerifiedSeal } from "@/components/ui";
 import { tap } from "@/lib/haptics";
+import { estimateTrip, fmtKm, type TripEstimate } from "@/lib/geo";
 import { COUNTRIES } from "@/lib/plates";
 import { useApp } from "@/lib/store";
 import { colors } from "@/lib/theme";
 import { clock, minutesSince } from "@/lib/time";
 import type { LatLng, Position, Trip, TripCompanion } from "@/lib/types";
 import * as api from "@/services/api";
+import { geocodeText } from "@/services/places";
 import { LiveTripMap } from "./LiveTripMap";
 import { TripExperience } from "./TripExperience";
 
@@ -33,13 +35,20 @@ function StatusPill({ status }: { status: Status }) {
   );
 }
 
-/** Duración estimada (misma fórmula que la vista network_trips): línea recta × 1,35 a 22 km/h + 4 min. */
-function estimateMinutes(a?: LatLng, b?: LatLng) {
-  if (!a || !b) return 25;
-  const k = Math.PI / 180;
-  const h = Math.sin(((b.lat - a.lat) * k) / 2) ** 2 + Math.cos(a.lat * k) * Math.cos(b.lat * k) * Math.sin(((b.lng - a.lng) * k) / 2) ** 2;
-  const km = 2 * 6371 * Math.asin(Math.sqrt(h));
-  return Math.max(6, Math.round((km * 1.35) / 22 * 60 + 4));
+/** "Katheryn Guasca" → "Katheryn G." (como display_name en la base). */
+const shortName = (full: string) => {
+  const [a, b] = full.trim().split(/\s+/);
+  return !a ? "Tú" : b ? `${a} ${b[0]}.` : a;
+};
+
+function Stat({ icon: Icon, label, value }: { icon: typeof Clock; label: string; value: string }) {
+  return (
+    <View className="flex-1 items-center rounded-2xl bg-canvas px-2 py-2.5 dark:bg-night-bg">
+      <Icon size={16} color={colors.brandInk} />
+      <Text className="mt-1 font-sansBold text-[15px] text-ink dark:text-night-text">{value}</Text>
+      <Text className="font-sans text-[11px] text-ink2 dark:text-night-text2">{label}</Text>
+    </View>
+  );
 }
 
 /** Badge flotante del mapa: ubicación en vivo, última señal o sin señal. */
@@ -55,7 +64,7 @@ function GpsBadge({ pos, hint }: { pos: Position | null; hint?: string }) {
   );
 }
 
-function RouteCard({ trip, minsAgo, etaMin, arrival, done }: { trip: Trip; minsAgo: number; etaMin: number; arrival: string; done: boolean }) {
+function RouteCard({ trip, minsAgo, etaMin, arrival, done, est }: { trip: Trip; minsAgo: number; etaMin: number; arrival: string; done: boolean; est: TripEstimate }) {
   return (
     <Card>
       <View className="flex-row items-stretch">
@@ -86,6 +95,16 @@ function RouteCard({ trip, minsAgo, etaMin, arrival, done }: { trip: Trip; minsA
           )}
         </View>
       </View>
+
+      {/* Tiempo y distancia (Haversine × factor vial a velocidad urbana) */}
+      <View className="mt-4 flex-row gap-2">
+        <Stat icon={Timer} label="Transcurrido" value={minsAgo < 1 ? "0 min" : `${minsAgo} min`} />
+        <Stat icon={RouteIcon} label={est.rough ? "Distancia aprox." : "Distancia"} value={`${est.rough ? "~" : ""}${fmtKm(est.km)}`} />
+        <Stat icon={Clock} label={done ? "Llegó" : "Llegada aprox."} value={done ? "✓" : arrival} />
+      </View>
+      <Text className="mt-2 font-sans text-[11px] text-ink2 dark:text-night-text2">
+        Estimado de {est.minutes} min {est.rough ? "para un trayecto urbano típico" : "por distancia y tráfico urbano promedio"}.
+      </Text>
 
       {/* Vehículo y conductor */}
       <View className="mt-4 border-t border-line pt-3 dark:border-night-line">
@@ -182,13 +201,22 @@ export function TripDetail({ id, inTab }: Props) {
   const [arrive, setArrive] = useState(false);
   const [cancel, setCancel] = useState(false);
   const [, setTick] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [geo, setGeo] = useState<{ from?: LatLng; to?: LatLng }>({});
   const isWatching = watching.includes(id);
 
   useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 30_000); return () => clearInterval(t); }, []);
 
-  const loadPeople = useCallback(() => {
+  // Varios eventos seguidos (INSERT + respaldo DELETE) se agrupan en una sola lectura.
+  const peopleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const fetchPeople = useCallback(() => {
     api.fetchTripCompanions(id).then(setCompanions).catch(() => {}).finally(() => setLoadingPeople(false));
   }, [id]);
+  const loadPeople = useCallback(() => {
+    clearTimeout(peopleTimer.current);
+    peopleTimer.current = setTimeout(fetchPeople, 150);
+  }, [fetchPeople]);
+  useEffect(() => () => clearTimeout(peopleTimer.current), []);
 
   const loadTrip = useCallback(async () => {
     if (isMine) return;
@@ -203,22 +231,49 @@ export function TripDetail({ id, inTab }: Props) {
       setLoading(true);
       loadTrip().catch(() => { if (alive) setRemote(null); }).finally(() => { if (alive) setLoading(false); });
     }
-    loadPeople();
     return () => { alive = false; };
-  }, [isMine, isWatching, loadTrip, loadPeople]); // al empezar a acompañar se vuelve a leer: la RLS ya deja ver la posición
+  }, [isMine, isWatching, loadTrip]); // al empezar a acompañar se vuelve a leer: la RLS ya deja ver la posición
+
+  useEffect(() => { fetchPeople(); }, [fetchPeople]);
 
   // En vivo: posición, estado del viaje y acompañantes. Además, cada 20 s por si Realtime se cae.
   useEffect(() => {
     const offLoc = isMine ? () => {} : api.subscribeTripLocations(id, (p) => setRemotePos((prev) => (!prev || p.at >= prev.at ? p : prev)));
-    const offTrip = api.subscribeTrip(id, () => { loadPeople(); loadTrip().catch(() => {}); });
-    const every = setInterval(loadPeople, 20_000);
+    const offTrip = api.subscribeTrip(id, { trip: () => { loadTrip().catch(() => {}); }, watchers: loadPeople });
+    const every = setInterval(fetchPeople, 20_000);
     return () => { offLoc(); offTrip(); clearInterval(every); };
-  }, [id, isMine, isWatching, loadPeople, loadTrip]);
+  }, [id, isMine, isWatching, loadPeople, fetchPeople, loadTrip]);
 
   const trip: Trip | null = isMine ? myTrip : remote;
   const status: Status = isMine ? (myTrip?.alert ? "alert" : "route") : remote?.status === "alert" ? "alert" : remote?.status === "ok" ? "ok" : "route";
   const live = status !== "ok";
   const pos = isMine ? myPosition : remotePos;
+
+  // Viajes sin coordenadas guardadas: se ubican las direcciones escritas para el mapa y la distancia.
+  const fromText = trip?.fromCoords ? "" : trip?.from ?? "", toText = trip?.toCoords ? "" : trip?.to ?? "";
+  useEffect(() => {
+    if (!fromText && !toText) return;
+    let alive = true;
+    Promise.all([fromText ? geocodeText(fromText) : null, toText ? geocodeText(toText) : null]).then(([f, t]) => {
+      if (alive) setGeo({ from: f ?? undefined, to: t ?? undefined });
+    });
+    return () => { alive = false; };
+  }, [fromText, toText]);
+  const from = trip?.fromCoords ?? geo.from, to = trip?.toCoords ?? geo.to;
+
+  // Lista optimista: al tocar Acompañar apareces al instante; al dejarlo, desapareces. El servidor confirma después.
+  const people = useMemo(() => {
+    const rest = companions.filter((c) => c.userId !== userId);
+    const mine = companions.find((c) => c.userId === userId);
+    if (!isWatching || !userId || isMine) return rest;
+    return [...rest, mine ?? { userId, name: shortName(user.name), avatar: user.avatarUrl, verified: user.verified, since: Date.now() }];
+  }, [companions, userId, isWatching, isMine, user.name, user.avatarUrl, user.verified]);
+
+  const onToggleWatch = async () => {
+    if (busy) return;
+    setBusy(true);
+    try { await toggleWatch(id); } finally { setBusy(false); fetchPeople(); }
+  };
 
   const net = networkTrips.find((t) => t.id === id);
   const ownerContact = !isMine && trip?.ownerId ? contacts.find((c) => c.userId === trip.ownerId) : undefined;
@@ -257,16 +312,19 @@ export function TripDetail({ id, inTab }: Props) {
   }
 
   const minsAgo = minutesSince(trip.startedAt);
-  const total = Math.max(estimateMinutes(trip.fromCoords, trip.toCoords), minsAgo + 1);
-  const etaMin = net?.etaMin ?? total - minsAgo;
-  const arrival = net?.arrival ?? clock(new Date(trip.startedAt + total * 60_000).toISOString());
+  const est = estimateTrip(from, to);
+  // Si ya pasó el estimado, queda "1 min" y la hora se corre.
+  const total = Math.max(est.minutes, minsAgo + 1);
+  const etaMin = total - minsAgo;
+  const arrival = clock(new Date(trip.startedAt + total * 60_000).toISOString());
+  const progress = live ? Math.min(0.95, minsAgo / total) : 1;
   const gpsHint = isMine ? "Buscando tu ubicación…" : isWatching ? "Sin señal GPS aún" : "Acompáñala para ver su ubicación";
 
   return (
     <View style={{ paddingTop: insets.top }} className="flex-1 bg-canvas dark:bg-night-bg">
       {header}
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24, gap: 12 }}>
-        <LiveTripMap origin={trip.fromCoords} destination={trip.toCoords} current={pos} alert={status === "alert"} height={240}
+        <LiveTripMap origin={from} destination={to} current={pos} alert={status === "alert"} height={240} progress={progress}
           overlay={<GpsBadge pos={pos} hint={gpsHint} />} />
 
         {status === "alert" ? (
@@ -280,9 +338,9 @@ export function TripDetail({ id, inTab }: Props) {
           </Card>
         ) : null}
 
-        <RouteCard trip={trip} minsAgo={minsAgo} etaMin={Math.max(1, etaMin)} arrival={arrival} done={!live} />
+        <RouteCard trip={trip} minsAgo={minsAgo} etaMin={Math.max(1, etaMin)} arrival={arrival} done={!live} est={est} />
 
-        <CompanionsCard title={isMine ? "Te acompañan en este viaje" : "Quiénes la acompañan"} list={companions} me={userId} loading={loadingPeople} />
+        <CompanionsCard title={isMine ? "Te acompañan en este viaje" : "Quiénes la acompañan"} list={people} me={userId} loading={loadingPeople && !people.length} />
 
         {isMine && !pos ? (
           <Text className="px-1 text-center font-sans text-[12px] text-ink2 dark:text-night-text2">Mantén HERE abierta durante el viaje para compartir tu ubicación.</Text>
@@ -307,9 +365,9 @@ export function TripDetail({ id, inTab }: Props) {
             <View className="flex-row items-center gap-2.5">
               <View className="flex-1">
                 {isWatching ? (
-                  <Button variant="outline" title="Dejar de acompañar" icon={LogOut} onPress={() => toggleWatch(id)} />
+                  <Button variant="outline" title="Dejar de acompañar" icon={LogOut} onPress={onToggleWatch} loading={busy} />
                 ) : (
-                  <Button title="Acompañar" icon={HeartHandshake} onPress={() => toggleWatch(id)} />
+                  <Button title="Acompañar" icon={HeartHandshake} onPress={onToggleWatch} loading={busy} />
                 )}
               </View>
               {ownerContact ? (
