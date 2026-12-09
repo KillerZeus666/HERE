@@ -8,7 +8,7 @@ import { RecentActivity } from "@/components/activity";
 import { NotificationCenter } from "@/components/notifications";
 import { AvatarEditorSheet } from "@/components/profile";
 import { ActiveTripCard } from "@/components/trips";
-import { Avatar, Logo, SectionTitle, VerifiedBadge, VerifiedSeal } from "@/components/ui";
+import { Avatar, Logo, SectionTitle, VerifiedSeal } from "@/components/ui";
 import { COUNTRIES } from "@/lib/plates";
 import { useApp } from "@/lib/store";
 import { colors } from "@/lib/theme";
@@ -46,7 +46,6 @@ export default function Home() {
         className={`z-10 border-b bg-white dark:bg-night-card ${scrolled ? "border-line dark:border-night-line" : "border-transparent"}`}>
         <View className="h-14 flex-row items-center gap-2 px-5">
           <Logo size={20} />
-          {user.verified ? <View className="ml-1"><VerifiedBadge /></View> : null}
           <View className="flex-1" />
           <Pressable accessibilityRole="button" onPress={() => setBellOpen(true)} hitSlop={6}
             accessibilityLabel={unreadCount ? `Notificaciones: ${unreadCount} sin leer` : "Notificaciones"}

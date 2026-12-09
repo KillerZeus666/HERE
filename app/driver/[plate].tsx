@@ -262,7 +262,7 @@ function ReviewCard({ r, myAvatar }: { r: Review; myAvatar?: string }) {
   const label = `${kind} de ${who ?? "Anónima"}, ${r.date}.${stars ? ` ${stars} de 5 estrellas.` : ""} ${r.text}${r.tags.length ? `. Etiquetas: ${r.tags.join(", ")}` : ""}`;
   return (
     <View accessible accessibilityLabel={label} style={CARD}
-      className={`mb-3 rounded-[20px] border bg-white p-4 dark:bg-night-card ${rep ? "border-[#FAD1E6] dark:border-bad/40" : "border-[#F3F4F6] dark:border-night-line"}`}>
+      className={`mb-3 rounded-[20px] border bg-white p-4 dark:bg-night-card ${rep ? "border-[#F3E8EE] dark:border-bad/40" : "border-[#ECEEF2] dark:border-night-line"}`}>
       {/* Cabecera: autora + fecha · píldora del tipo */}
       <View className="flex-row items-center gap-3">
         <View>

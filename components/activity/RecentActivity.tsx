@@ -82,20 +82,19 @@ interface TestimonialProps {
   accessibilityLabel?: string;
 }
 
-/** Tarjeta de testimonio: encabezado, cita en bloque, autora o Anónima + tiempo, y motivo o estrellas. */
+/** Tarjeta de testimonio: encabezado, cita directa sobre fondo blanco, autora o Anónima + tiempo, y motivo o estrellas. */
 export function TestimonialCard({ kind, quote, who, avatar, when, tag, stars, header, onPress, accessibilityLabel }: TestimonialProps) {
   const rep = kind === "rep";
   const label = accessibilityLabel ?? `${rep ? "Reporte" : "Recomendación"}: ${quote}. ${who ?? "Anónima"}, ${when}`;
-  const cls = `mb-3.5 rounded-[20px] border p-4 ${onPress ? "active:opacity-90 " : ""}${rep ? "border-[#FAD1E6] bg-[#FFF8FB] dark:border-bad/40 dark:bg-night-card" : "border-[#F1E6EC] bg-white dark:border-night-line dark:bg-night-card"}`;
+  const cls = `mb-3.5 rounded-[20px] border bg-white p-4 dark:bg-night-card ${onPress ? "active:opacity-90 " : ""}${rep ? "border-[#F3E8EE] dark:border-bad/40" : "border-[#ECEEF2] dark:border-night-line"}`;
   const body = (
     <>
       {header}
 
-      <View className={`mt-3 rounded-[12px] p-3 ${rep ? "bg-[#FFF1F5] dark:bg-night-bg" : "bg-[#F9FAFB] dark:bg-night-bg"}`}>
-        <Text numberOfLines={onPress ? 4 : undefined} className="font-sans text-[15px] leading-[23px] text-[#1F2937] dark:text-night-text">
-          <Text className="font-display text-[17px] text-brandInk dark:text-pink300">“</Text>{quote}<Text className="font-display text-[17px] text-brandInk dark:text-pink300">”</Text>
-        </Text>
-      </View>
+      {/* Cita directa sobre el blanco de la tarjeta, con comillas sutiles */}
+      <Text numberOfLines={onPress ? 4 : undefined} className="mt-3 font-sans text-[15px] leading-[23px] text-[#1F2937] dark:text-night-text">
+        <Text className="font-display text-[16px] text-[#C084A6] dark:text-pink300">“</Text>{quote}<Text className="font-display text-[16px] text-[#C084A6] dark:text-pink300">”</Text>
+      </Text>
 
       <View className="mt-3 flex-row items-center gap-2">
         {who ? <AvatarFace name={who} uri={avatar} size={28} /> : (
@@ -134,9 +133,11 @@ function ActivityCard({ a, driverName, country, myAvatar }: { a: Activity; drive
       accessibilityLabel={`${a.kind === "rep" ? "Alerta" : "Recomendación"} sobre la placa ${a.plate}${driverName ? `, conductor ${driverName}` : ""}: ${a.quote}. ${a.who ?? "Anónima"}, ${a.when}`}
       header={
         <View className="flex-row items-center gap-2.5">
-          <MiniPlate plate={a.plate} country={country} />
-          <Text numberOfLines={1} className="flex-1 font-sansSemi text-[14px] text-[#1F2937] dark:text-night-text">{driverName || "Conductor"}</Text>
-          <KindPill kind={a.kind} />
+          <View className="shrink-0"><MiniPlate plate={a.plate} country={country} /></View>
+          <Text numberOfLines={1} className={`min-w-0 flex-1 text-[14px] ${driverName ? "font-sansSemi text-[#1F2937] dark:text-night-text" : "font-sans text-[#6B7280] dark:text-night-text2"}`}>
+            {driverName || `Conductor · ${a.plate.replace(/-/g, " ")}`}
+          </Text>
+          <View className="shrink-0"><KindPill kind={a.kind} /></View>
         </View>
       } />
   );
