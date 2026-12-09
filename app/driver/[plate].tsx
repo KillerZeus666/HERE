@@ -3,10 +3,9 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, Text, View, type ViewS
 import { useLocalSearchParams } from "expo-router";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AlertTriangle, ChevronLeft, MessageSquareText, Plus, ShieldAlert, ShieldCheck, Sparkles, Star } from "lucide-react-native";
-import { KindPill, TestimonialCard } from "@/components/activity";
+import { AlertTriangle, ChevronLeft, EyeOff, MessageSquareText, Plus, ShieldAlert, ShieldCheck, Sparkles, Star } from "lucide-react-native";
 import { ReviewForm, VehicleArt } from "@/components/drivers";
-import { goBack, Sheet } from "@/components/ui";
+import { AvatarFace, goBack, Sheet, VerifiedSeal } from "@/components/ui";
 import { tap } from "@/lib/haptics";
 import { COUNTRIES, plateCheck, rawOf } from "@/lib/plates";
 import { fmtRating, rating, totalReviews } from "@/lib/rating";
@@ -246,19 +245,67 @@ function SegmentedTabs({ value, onChange, options }: { value: Filter; onChange: 
   );
 }
 
+/** Sombra muy sutil de las tarjetas de testimonio. */
+const CARD: ViewStyle = { shadowColor: "#111827", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, elevation: 1 };
+
+/**
+ * Testimonio en la ficha del conductor: autora (o Anónima) + fecha, píldora del tipo, estrellas,
+ * el comentario completo y sus etiquetas. Solo cuentas verificadas pueden publicar (RLS de reviews),
+ * así que toda autora con nombre lleva el sello.
+ */
 function ReviewCard({ r, myAvatar }: { r: Review; myAvatar?: string }) {
+  const rep = r.type === "rep";
   const who = r.anon ? null : r.author || null;
   const avatar = who ? r.authorAvatar ?? (r.mine ? myAvatar : undefined) : undefined;
-  const when = r.when ?? r.date;
+  const stars = Math.max(0, Math.min(5, Math.round(r.stars)));
+  const kind = rep ? "Reporte" : "Recomendación";
+  const label = `${kind} de ${who ?? "Anónima"}, ${r.date}.${stars ? ` ${stars} de 5 estrellas.` : ""} ${r.text}${r.tags.length ? `. Etiquetas: ${r.tags.join(", ")}` : ""}`;
   return (
-    <TestimonialCard kind={r.type} quote={r.text} who={who} avatar={avatar} when={when}
-      tag={r.tags[0] ?? (r.type === "rep" ? "Reporte" : "Recomendación")} stars={r.stars}
-      header={
-        <View className="flex-row items-center justify-between">
-          <KindPill kind={r.type} />
-          <Text className="font-sans text-[12px] text-[#9CA3AF] dark:text-night-text2">{r.date}</Text>
+    <View accessible accessibilityLabel={label} style={CARD}
+      className={`mb-3 rounded-[20px] border bg-white p-4 dark:bg-night-card ${rep ? "border-[#FAD1E6] dark:border-bad/40" : "border-[#F3F4F6] dark:border-night-line"}`}>
+      {/* Cabecera: autora + fecha · píldora del tipo */}
+      <View className="flex-row items-center gap-3">
+        <View>
+          <View className="rounded-full border-2 border-[#FCE7F3] p-[1.5px] dark:border-night-line">
+            {who ? <AvatarFace name={who} uri={avatar} size={38} /> : (
+              <View className="h-[38px] w-[38px] items-center justify-center rounded-full bg-[#F3F4F6] dark:bg-night-bg"><EyeOff size={17} color="#6B7280" /></View>
+            )}
+          </View>
+          {who ? <View className="absolute -bottom-0.5 -right-0.5 rounded-full bg-white p-[1.5px] dark:bg-night-card"><VerifiedSeal size={14} /></View> : null}
         </View>
-      } />
+        <View className="flex-1">
+          <View className="flex-row items-center gap-1">
+            <Text numberOfLines={1} className="shrink font-sansBold text-[15px] text-[#111827] dark:text-night-text">{who ?? "Anónima"}</Text>
+            {who ? <VerifiedSeal size={14} /> : null}
+          </View>
+          <Text numberOfLines={1} className="mt-0.5 font-sans text-[12.5px] text-[#9CA3AF] dark:text-night-text2">{r.date}</Text>
+        </View>
+        <View style={{ backgroundColor: rep ? "#FEE2E2" : "#D1FAE5", borderRadius: 999 }} className="px-3 py-1.5">
+          <Text style={{ color: rep ? "#B91C1C" : "#065F46" }} className="font-sansBold text-[12px]">{kind}</Text>
+        </View>
+      </View>
+
+      {stars ? (
+        <View className="mt-3 flex-row gap-1">
+          {[1, 2, 3, 4, 5].map((i) => {
+            const on = i <= stars;
+            return <Star key={i} size={17} color={on ? STAR : "#E5E7EB"} fill={on ? STAR : "#E5E7EB"} />;
+          })}
+        </View>
+      ) : null}
+
+      {r.text ? <Text className="mt-2.5 font-sans text-[15px] leading-[23px] text-[#1F2937] dark:text-night-text">{r.text}</Text> : null}
+
+      {r.tags.length ? (
+        <View className="mt-3 flex-row flex-wrap gap-2">
+          {r.tags.map((t, i) => (
+            <View key={`${i}-${t}`} style={{ backgroundColor: rep ? "#FEE2E2" : "#FCE7F3", borderRadius: 999 }} className="px-2.5 py-1">
+              <Text style={{ color: rep ? "#991B1B" : "#9D174D" }} className="font-sansSemi text-[12px]">{t}</Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </View>
   );
 }
 
