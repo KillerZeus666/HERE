@@ -195,4 +195,6 @@ export interface UserProfile {
   verificationStatus: VerificationStatus;
   /** Foto (URL pública del bucket avatars) o avatar ilustrado ("here-avatar:v1:…"). */
   avatarUrl?: string;
+  /** Fecha de registro en HERE (ISO). */
+  memberSince?: string;
 }

@@ -43,6 +43,8 @@ interface AppState {
   signOut: () => Promise<void>;
   setCountry: (c: CountryCode) => void;
   updateUser: (u: Partial<UserProfile>) => void;
+  /** Guarda el nombre visible en profiles.full_name. */
+  saveName: (name: string) => Promise<void>;
   refreshProfile: () => Promise<UserProfile | null>;
   submitVerification: (photos: { front: string; back: string; selfie: string }) => Promise<void>;
   /** Guarda en Supabase una foto (base64, ya recortada 1:1) o un avatar ilustrado ("here-avatar:v1:…"). */
@@ -306,6 +308,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setDrivers(d); setActivity(a);
   }, [drivers, user.country, loadReviews]);
 
+  const saveName = useCallback(async (name: string) => {
+    if (!uid) throw new Error("Tu sesión expiró. Vuelve a entrar.");
+    const clean = name.trim().replace(/\s+/g, " ");
+    if (clean.length < 2) throw new Error("Escribe tu nombre.");
+    await api.updateProfile(uid, { name: clean });
+    setUser((u) => ({ ...u, name: clean }));
+  }, [uid]);
+
   const setContactAvatar = useCallback<AppState["setContactAvatar"]>(async (id, a) => {
     if (!uid) throw new Error("Tu sesión expiró. Vuelve a entrar.");
     const url = !a ? "" : a.kind === "photo" ? await api.uploadContactPhoto(uid, id, a.base64, a.mime) : a.code;
@@ -367,9 +377,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setContacts((cs) => cs.filter((c) => c.id !== id));
       api.removeContact(id).catch((e) => { setContacts(before); fail("No pudimos quitar el contacto")(e); });
     },
-    toggleWatch, setContactAvatar,
+    toggleWatch, setContactAvatar, saveName,
   }), [ready, session, unlocked, profileLoaded, signedIn, user, drivers, reviews, activity, networkTrips, contacts, trip, myPosition, watching, authRedirect,
-    sendCode, verifyCode, signOut, refreshProfile, submitVerification, setAvatar, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, lookupDriver, updateContact, toggleWatch, setContactAvatar, refreshNetwork, uid,
+    sendCode, verifyCode, signOut, refreshProfile, submitVerification, setAvatar, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, lookupDriver, updateContact, toggleWatch, setContactAvatar, saveName, refreshNetwork, uid,
     notif.items, notif.unread, notif.markAllRead, notif.remove, notif.clear]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

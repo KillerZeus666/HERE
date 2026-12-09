@@ -12,6 +12,7 @@ import {
 import { AvatarEditorSheet } from "@/components/profile";
 import { AvatarFace, BackButton, Button, Screen, Sheet, VerifiedSeal, goBack } from "@/components/ui";
 import { COUNTRIES } from "@/lib/plates";
+import { intlDigits, prettyPhone } from "@/lib/phone";
 import { useApp } from "@/lib/store";
 import { colors } from "@/lib/theme";
 import { fetchContactHistory } from "@/services/api";
@@ -22,23 +23,6 @@ const CARD: ViewStyle = { shadowColor: "#7A2150", shadowOffset: { width: 0, heig
 const RELATIONS = ["Mamá", "Papá", "Amiga", "Hermana", "Pareja", "Prima", "Tía", "Compañera"];
 const QUICK = ["Ya me subí al carro", "Ya llegué, gracias", "Llámame porfa"];
 const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-
-/** Número internacional solo con dígitos: si el guardado ya trae el indicativo, se respeta. */
-function intlDigits(phone: string, country: CountryCode) {
-  const d = phone.replace(/\D/g, "");
-  const dial = COUNTRIES[country].dial.replace(/\D/g, "");
-  if (phone.trim().startsWith("+") || (d.startsWith(dial) && d.length > 10)) return d;
-  return dial + d;
-}
-
-/** "+57 310 123 4567". */
-function prettyPhone(phone: string, country: CountryCode) {
-  const all = intlDigits(phone, country);
-  const dial = COUNTRIES[country].dial.replace(/\D/g, "");
-  const local = all.startsWith(dial) ? all.slice(dial.length) : all;
-  const g = local.length === 10 ? `${local.slice(0, 3)} ${local.slice(3, 6)} ${local.slice(6)}` : local.replace(/(\d{3})(?=\d)/g, "$1 ");
-  return `+${all.startsWith(dial) ? dial : ""} ${g}`.replace("+ ", "+");
-}
 
 /** "9 dic · 8:42 p. m." (hoy: "Hoy · 8:42 p. m."). */
 function when(ms: number) {

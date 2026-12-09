@@ -13,7 +13,7 @@ const ok = <T,>({ data, error }: { data: T; error: unknown }): T => {
 };
 
 // ───────────────────────────────────────────── filas de la base
-interface ProfileRow { id: string; full_name: string; phone: string | null; email: string | null; country: CountryCode; verification_status: UserProfile["verificationStatus"]; avatar_url: string | null }
+interface ProfileRow { id: string; full_name: string; phone: string | null; email: string | null; country: CountryCode; verification_status: UserProfile["verificationStatus"]; avatar_url: string | null; created_at?: string }
 interface DriverRow { id: string; plate: string; name: string; platform: PlatformName; vehicle_type: VehicleType; vehicle: string; dist: number[]; alerts: number; trips?: number; since: string; last_activity_at: string; tags: Record<string, number> }
 interface FeedRow { id: string; driver_id: string; plate: string; kind: "rec" | "rep"; stars: number; text: string; tags: string[]; anonymous: boolean; author_name: string | null; created_at: string; is_mine?: boolean;
   /** Desde la migración 20261214000001. */ driver_name?: string | null; author_avatar?: string | null }
@@ -33,7 +33,7 @@ interface ContactRow { id: string; name: string; relation: string; phone: string
 // ───────────────────────────────────────────── mapeos al modelo de la UI
 const toProfile = (p: ProfileRow): UserProfile => ({
   name: p.full_name, phone: p.phone ?? "", email: p.email ?? "", country: p.country,
-  verified: p.verification_status === "approved", verificationStatus: p.verification_status, avatarUrl: p.avatar_url ?? undefined,
+  verified: p.verification_status === "approved", verificationStatus: p.verification_status, avatarUrl: p.avatar_url ?? undefined, memberSince: p.created_at ?? undefined,
 });
 
 const toDriver = (d: DriverRow): Driver => ({
@@ -107,6 +107,17 @@ export async function updateProfile(userId: string, p: Partial<Pick<UserProfile,
   if (p.country !== undefined) m.country = p.country;
   if (p.avatarUrl !== undefined) m.avatar_url = p.avatarUrl || null;
   ok(await supabase.from("profiles").update(m).eq("id", userId));
+}
+
+/** Métricas del perfil: viajes que terminaron bien y reseñas publicadas (las propias se leen por RLS). */
+export async function fetchMyStats(userId: string): Promise<{ trips: number; reviews: number }> {
+  const [t, r] = await Promise.all([
+    supabase.from("trips").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("status", "ok"),
+    supabase.from("reviews").select("id", { count: "exact", head: true }).eq("author_id", userId),
+  ]);
+  if (t.error) throw t.error;
+  if (r.error) throw r.error;
+  return { trips: t.count ?? 0, reviews: r.count ?? 0 };
 }
 
 // ───────────────────────────────────────────── foto de perfil / avatar
