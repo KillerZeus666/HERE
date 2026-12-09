@@ -109,7 +109,7 @@ export default function Home() {
 
         <SectionTitle title="Actividad reciente" />
         <View className="px-5">
-          <RecentActivity items={activity} country={user.country} driverNames={driverNames} />
+          <RecentActivity items={activity} country={user.country} driverNames={driverNames} myAvatar={user.avatarUrl} />
         </View>
       </ScrollView>
       <AvatarEditorSheet visible={editingAvatar} onClose={() => setEditingAvatar(false)} />

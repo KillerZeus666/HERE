@@ -19,7 +19,7 @@ export function ShareTripForm({ country, onSubmit }: { country: CountryCode; onS
   const [driverName, setDriver] = useState("");
   const [from, setFrom] = useState<Place | null>(null);
   const [to, setTo] = useState<Place | null>(null);
-  const [visibility, setVis] = useState<Visibility>("circle");
+  const [visibility, setVis] = useState<Visibility>("both"); // por defecto visible para su círculo y la red verificada
   const [notify, setNotify] = useState(true);
 
   const [busy, setBusy] = useState(false);
@@ -45,7 +45,7 @@ export function ShareTripForm({ country, onSubmit }: { country: CountryCode; onS
       <PlaceInput label="Hacia" value={to} onChange={setTo} placeholder="Busca la dirección de destino" />
       <View>
         <Text className="mb-1.5 font-sansSemi text-[13px] text-ink2 dark:text-night-text2">¿Quién puede verlo?</Text>
-        <Segmented options={[["circle", "Mi círculo"], ["net", "Red HERE"], ["both", "Ambos"]]} value={visibility} onChange={setVis} />
+        <Segmented options={[["both", "Ambos"], ["circle", "Mi círculo"], ["net", "Red HERE"]]} value={visibility} onChange={setVis} />
       </View>
       <View className="flex-row items-center justify-between">
         <Text className="flex-1 font-sansSemi text-[15px] text-ink dark:text-night-text">Avisar a mi círculo por WhatsApp</Text>

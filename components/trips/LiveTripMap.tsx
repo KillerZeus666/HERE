@@ -143,13 +143,30 @@ export function LiveTripMap({ origin, destination, current, alert = false, heigh
     return pointAlong(route.length > 1 ? route : [origin, destination], progress);
   }, [current, progress, origin, destination, route]);
 
-  // Encuadra origen, destino y posición actual al cargar y cada vez que llega un punto nuevo.
-  const points = useMemo(() => [origin, destination, current].filter((c): c is LatLng => !!c).map(ll), [origin, destination, current]);
+  // Encuadra todo el recorrido (ruta completa + origen, destino y vehículo) apenas carga el mapa o la ruta,
+  // y de nuevo cuando el vehículo avanza ~1 km. La clave usa coordenadas redondeadas: releer el viaje
+  // (objetos nuevos con los mismos valores) o cada punto GPS pequeño no vuelve a mover la cámara.
+  const car = current ?? estimated;
+  const frame = useMemo(() => {
+    const base = route.length > 1 ? route : [origin, destination].filter((c): c is LatLng => !!c);
+    return [...base, ...(car ? [car] : [])];
+  }, [route, origin, destination, car]);
+  const r4 = (c?: LatLng | null) => (c ? `${c.lat.toFixed(4)},${c.lng.toFixed(4)}` : "-");
+  const frameKey = `${r4(origin)}|${r4(destination)}|${route.length}|${car ? `${car.lat.toFixed(2)},${car.lng.toFixed(2)}` : "-"}`;
+  const lastKey = useRef("");
+  const fit = () => {
+    if (!frame.length) return;
+    if (frame.length === 1) map.current?.animateToRegion({ latitude: frame[0].lat, longitude: frame[0].lng, latitudeDelta: 0.02, longitudeDelta: 0.02 }, 400);
+    else map.current?.fitToCoordinates(frame.map(ll), { edgePadding: PAD, animated: true });
+  };
   useEffect(() => {
-    if (!ready || !points.length) return;
-    if (points.length === 1) map.current?.animateToRegion({ ...points[0], latitudeDelta: 0.02, longitudeDelta: 0.02 }, 400);
-    else map.current?.fitToCoordinates(points, { edgePadding: PAD, animated: true });
-  }, [ready, points]);
+    if (!ready || lastKey.current === frameKey) return;
+    lastKey.current = frameKey;
+    // Un instante para que el MapView tenga su tamaño final (si no, Android ignora el primer encuadre).
+    const t = setTimeout(fit, 120);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, frameKey]);
 
   if (!origin && !destination && !current) {
     return (
@@ -163,10 +180,10 @@ export function LiveTripMap({ origin, destination, current, alert = false, heigh
   const dot = alert ? colors.bad : VIVID;
   return (
     <View style={{ height, overflow: "hidden", borderRadius: 20 }} className="bg-[#F3EEF4] dark:bg-night-card">
-      <MapView ref={map} style={{ flex: 1 }} onMapReady={() => setReady(true)} showsUserLocation={showsUserLocation}
+      <MapView ref={map} style={{ flex: 1 }} onMapReady={() => setReady(true)} onLayout={() => { if (ready) fit(); }} showsUserLocation={showsUserLocation}
         showsCompass={false} toolbarEnabled={false} pitchEnabled={false}>
-        {route.length > 1 ? <Polyline coordinates={route.map(ll)} strokeColor={colors.pink300} strokeWidth={5} />
-          : origin && destination ? <Polyline coordinates={[ll(origin), ll(destination)]} strokeColor={colors.pink300} strokeWidth={4} lineDashPattern={[8, 8]} /> : null}
+        {route.length > 1 ? <Polyline coordinates={route.map(ll)} strokeColor={VIVID} strokeWidth={5} lineCap="round" lineJoin="round" />
+          : origin && destination ? <Polyline coordinates={[ll(origin), ll(destination)]} strokeColor={VIVID} strokeWidth={4} lineDashPattern={[8, 8]} /> : null}
         {origin ? (
           <Marker coordinate={ll(origin)} title="Salida" anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false}>
             <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: colors.ink, borderWidth: 3, borderColor: "#fff" }} />

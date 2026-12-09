@@ -15,7 +15,7 @@ const ok = <T,>({ data, error }: { data: T; error: unknown }): T => {
 // ───────────────────────────────────────────── filas de la base
 interface ProfileRow { id: string; full_name: string; phone: string | null; email: string | null; country: CountryCode; verification_status: UserProfile["verificationStatus"]; avatar_url: string | null }
 interface DriverRow { id: string; plate: string; name: string; platform: PlatformName; vehicle_type: VehicleType; vehicle: string; dist: number[]; alerts: number; trips?: number; since: string; last_activity_at: string; tags: Record<string, number> }
-interface FeedRow { id: string; driver_id: string; plate: string; kind: "rec" | "rep"; stars: number; text: string; tags: string[]; anonymous: boolean; author_name: string | null; created_at: string;
+interface FeedRow { id: string; driver_id: string; plate: string; kind: "rec" | "rep"; stars: number; text: string; tags: string[]; anonymous: boolean; author_name: string | null; created_at: string; is_mine?: boolean;
   /** Desde la migración 20261214000001. */ driver_name?: string | null; author_avatar?: string | null }
 interface TripRow {
   id: string; user_id: string; driver_id: string | null; plate: string; driver_name: string; platform: PlatformName; vehicle_type: VehicleType; origin: string; destination: string;
@@ -193,7 +193,7 @@ const toActivity = (r: FeedRow): Activity => ({
   id: r.id, plate: r.plate, driverId: r.driver_id, driverName: r.driver_name ?? undefined, kind: r.kind, quote: r.text, stars: r.stars,
   tag: r.tags[0] ?? (r.kind === "rep" ? "Reporte" : "Recomendación"),
   who: r.anonymous ? null : r.author_name, whoAvatar: r.anonymous ? undefined : r.author_avatar ?? undefined,
-  when: ago(r.created_at), at: Date.parse(r.created_at),
+  when: ago(r.created_at), at: Date.parse(r.created_at), mine: !!r.is_mine,
 });
 
 /**
@@ -243,10 +243,10 @@ export async function fetchTripCompanions(tripId: string): Promise<TripCompanion
   const { data, error } = await supabase.rpc("trip_companions", { p_trip: tripId });
   if (error) {
     if ((error as { code?: string }).code !== "PGRST202") throw error;
-    if (__DEV__) console.warn("[HERE] Falta la RPC trip_companions: corre la migración 20261215000001.");
+    if (__DEV__) console.warn("[HERE] PostgREST no encuentra public.trip_companions(p_trip): corre supabase/migrations/20261216000001_companions_avatars.sql.");
     const rows = ok(await supabase.from("trip_watchers").select("user_id, created_at").eq("trip_id", tripId).order("created_at")
       .returns<{ user_id: string; created_at: string }[]>()) ?? [];
-    return rows.map((r) => ({ userId: r.user_id, name: "Usuaria HERE", verified: true, since: Date.parse(r.created_at) }));
+    return rows.map((r) => ({ userId: r.user_id, name: "Usuaria HERE", verified: true, since: Date.parse(r.created_at), placeholder: true }));
   }
   return ((data ?? []) as CompanionRow[]).map((r) => ({ userId: r.user_id, name: r.name, avatar: r.avatar ?? undefined, verified: r.verified, since: Date.parse(r.since) }));
 }

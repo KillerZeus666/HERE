@@ -65,8 +65,10 @@ function KindPill({ kind }: { kind: Activity["kind"] }) {
   );
 }
 
-function ActivityCard({ a, driverName, country }: { a: Activity; driverName?: string; country: CountryCode }) {
+function ActivityCard({ a, driverName, country, myAvatar }: { a: Activity; driverName?: string; country: CountryCode; myAvatar?: string }) {
   const rep = a.kind === "rep";
+  // Foto subida o avatar ilustrado de la autora; si es mía y la base aún no la trae, la de mi perfil. Sin foto: inicial.
+  const avatar = a.who ? a.whoAvatar ?? (a.mine ? myAvatar : undefined) : undefined;
   return (
     <Pressable accessibilityRole="button" onPress={() => router.push(`/driver/${a.plate}`)}
       accessibilityLabel={`${rep ? "Alerta" : "Recomendación"} sobre la placa ${a.plate}${driverName ? `, conductor ${driverName}` : ""}: ${a.quote}. ${a.who ?? "Anónima"}, ${a.when}`}
@@ -88,7 +90,7 @@ function ActivityCard({ a, driverName, country }: { a: Activity; driverName?: st
 
       {/* Fila 3: autora · tiempo | motivo o estrellas */}
       <View className="mt-3 flex-row items-center gap-2">
-        {a.who ? <AvatarFace name={a.who} uri={a.whoAvatar} size={28} /> : (
+        {a.who ? <AvatarFace name={a.who} uri={avatar} size={28} /> : (
           <View className="h-7 w-7 items-center justify-center rounded-full bg-[#E5E7EB] dark:bg-night-line"><EyeOff size={14} color="#6B7280" /></View>
         )}
         <Text numberOfLines={1} className="flex-1 font-sans text-[12.5px] text-[#6B7280] dark:text-night-text2">
@@ -113,7 +115,7 @@ function ActivityCard({ a, driverName, country }: { a: Activity; driverName?: st
 }
 
 /** Actividad reciente de Inicio: filtros Todo / Alertas / Recomendaciones, máximo 6 por pestaña. */
-export function RecentActivity({ items, country, driverNames }: { items: Activity[]; country: CountryCode; driverNames: Record<string, string> }) {
+export function RecentActivity({ items, country, driverNames, myAvatar }: { items: Activity[]; country: CountryCode; driverNames: Record<string, string>; myAvatar?: string }) {
   const [filter, setFilter] = useState<Filter>("all");
   // `items` llega ordenado del más reciente al más antiguo.
   const lists = useMemo(() => ({
@@ -131,7 +133,7 @@ export function RecentActivity({ items, country, driverNames }: { items: Activit
         <View className="items-center rounded-card border border-line bg-white px-4 py-6 dark:border-night-line dark:bg-night-card">
           <Text className="text-center font-sans text-[14px] text-ink2 dark:text-night-text2">{EMPTY[filter]}</Text>
         </View>
-      ) : list.map((a) => <ActivityCard key={a.id} a={a} country={country} driverName={a.driverName ?? driverNames[a.driverId]} />)}
+      ) : list.map((a) => <ActivityCard key={a.id} a={a} country={country} myAvatar={myAvatar} driverName={a.driverName ?? driverNames[a.driverId]} />)}
     </View>
   );
 }

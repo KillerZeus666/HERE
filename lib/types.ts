@@ -48,7 +48,13 @@ export interface Review {
 export interface Companion { name: string; avatar?: string }
 
 /** Acompañante con detalle, para la vista del viaje. */
-export interface TripCompanion extends Companion { userId: string; verified: boolean; since: number }
+export interface TripCompanion extends Companion {
+  userId: string;
+  verified: boolean;
+  since: number;
+  /** Sin nombre ni foto reales: la base aún no tiene la RPC trip_companions (respaldo). */
+  placeholder?: boolean;
+}
 
 export type NotificationKind = "companion" | "trip_started" | "alert" | "arrival" | "verification";
 export interface AppNotification {
@@ -109,6 +115,8 @@ export interface Activity {
   who: string | null;
   /** Foto o avatar de la autora (null si es anónima o la base aún no lo expone). */
   whoAvatar?: string;
+  /** La escribió la usuaria actual. */
+  mine?: boolean;
   /** "hace 25 min" */
   when: string;
   /** ms, para ordenar. */

@@ -264,12 +264,18 @@ export function TripDetail({ id, inTab }: Props) {
   const from = trip?.fromCoords ?? geo.from, to = trip?.toCoords ?? geo.to;
 
   // Lista optimista: al tocar Acompañar apareces al instante; al dejarlo, desapareces. El servidor confirma después.
+  // Mi propia fila siempre con mi nombre y foto del perfil cargado (aunque la base devuelva el respaldo).
+  // Para las demás, si la base aún no expone nombres, se usan las caras que ya trae network_trips (mismo orden).
   const people = useMemo(() => {
-    const rest = companions.filter((c) => c.userId !== userId);
+    const faces = networkTrips.find((t) => t.id === id)?.companions ?? [];
+    // Ambas listas vienen por orden de llegada (created_at) e incluyen a todas: se cruzan por posición.
+    const rest = companions.map((c, i) => (c.placeholder && faces[i] ? { ...c, name: faces[i].name, avatar: faces[i].avatar } : c))
+      .filter((c) => c.userId !== userId);
     const mine = companions.find((c) => c.userId === userId);
     if (!isWatching || !userId || isMine) return rest;
-    return [...rest, mine ?? { userId, name: shortName(user.name), avatar: user.avatarUrl, verified: user.verified, since: Date.now() }];
-  }, [companions, userId, isWatching, isMine, user.name, user.avatarUrl, user.verified]);
+    const me = { userId, name: shortName(user.name), avatar: user.avatarUrl, verified: user.verified, since: mine?.since ?? Date.now() };
+    return [...rest, me];
+  }, [companions, networkTrips, id, userId, isWatching, isMine, user.name, user.avatarUrl, user.verified]);
 
   const onToggleWatch = async () => {
     if (busy) return;
