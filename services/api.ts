@@ -1,60 +1,216 @@
 /**
- * Capa de datos. Hoy devuelve datos de prueba; cada función muestra la consulta
- * de Supabase que la reemplazará. Las pantallas solo hablan con este archivo.
+ * Capa de datos sobre Supabase. Las pantallas y el store solo hablan con este archivo.
+ * Tablas, vistas y reglas: supabase/migrations/.
  */
-import { mockActivity, mockContacts, mockDrivers, mockNetworkTrips, mockReviews } from "@/data/mockData";
 import { supabase } from "@/lib/supabase";
-import type { Contact, Driver, Review, Trip } from "@/lib/types";
+import { ago, clock, minutesSince, monthYear, responseTime, reviewDate } from "@/lib/time";
+import type { Activity, Contact, CountryCode, Driver, NetworkTrip, PlatformName, Review, Trip, UserProfile, VehicleType, Visibility } from "@/lib/types";
 
-const delay = <T,>(v: T, ms = 150) => new Promise<T>((r) => setTimeout(() => r(v), ms));
+const ok = <T,>({ data, error }: { data: T; error: unknown }): T => {
+  if (error) throw error;
+  return data;
+};
 
-export async function fetchDrivers(): Promise<Driver[]> {
-  if (supabase) {
-    // const { data, error } = await supabase.from("drivers_with_stats").select("*");
+// ───────────────────────────────────────────── filas de la base
+interface ProfileRow { id: string; full_name: string; phone: string | null; email: string | null; country: CountryCode; verification_status: UserProfile["verificationStatus"] }
+interface DriverRow { id: string; plate: string; name: string; platform: PlatformName; vehicle_type: VehicleType; vehicle: string; dist: number[]; alerts: number; since: string; last_activity_at: string; tags: Record<string, number> }
+interface FeedRow { id: string; driver_id: string; plate: string; kind: "rec" | "rep"; stars: number; text: string; tags: string[]; anonymous: boolean; author_name: string | null; created_at: string }
+interface TripRow { id: string; driver_id: string | null; plate: string; driver_name: string; platform: PlatformName; vehicle_type: VehicleType; origin: string; destination: string; visibility: Visibility; notify: boolean; share_link: string | null; status: string; started_at: string }
+interface NetTripRow { id: string; who: string; origin: string; destination: string; platform: PlatformName; plate: string; status: "route" | "ok" | "alert"; started_at: string; ended_at: string | null; watchers: number; is_watching: boolean }
+interface ContactRow { id: string; name: string; relation: string; phone: string; contact_user_id: string | null; role: Contact["role"]; auto_notify: boolean; checkin: boolean; night_only: boolean; battery: boolean; keyword: string; trips_count: number; alerts_count: number; avg_response_secs: number | null }
+
+// ───────────────────────────────────────────── mapeos al modelo de la UI
+const toProfile = (p: ProfileRow): UserProfile => ({
+  name: p.full_name, phone: p.phone ?? "", email: p.email ?? "", country: p.country,
+  verified: p.verification_status === "approved", verificationStatus: p.verification_status,
+});
+
+const toDriver = (d: DriverRow): Driver => ({
+  id: d.id, plate: d.plate, name: d.name, platform: d.platform, vehicle: d.vehicle, type: d.vehicle_type,
+  dist: [d.dist[0] ?? 0, d.dist[1] ?? 0, d.dist[2] ?? 0, d.dist[3] ?? 0, d.dist[4] ?? 0],
+  alerts: d.alerts, since: monthYear(d.since), lastMin: minutesSince(d.last_activity_at), tags: d.tags ?? {},
+});
+
+const toReview = (r: FeedRow): Review => ({
+  id: r.id, plate: r.plate, driverId: r.driver_id, type: r.kind, author: r.author_name ?? "", anon: r.anonymous,
+  stars: r.stars, date: reviewDate(r.created_at), text: r.text, tags: r.tags,
+});
+
+const toTrip = (t: TripRow): Trip => ({
+  id: t.id, driverId: t.driver_id ?? undefined, plate: t.plate, driverName: t.driver_name, platform: t.platform,
+  vehicleType: t.vehicle_type, from: t.origin, to: t.destination, visibility: t.visibility, notify: t.notify,
+  link: t.share_link ?? undefined, startedAt: Date.parse(t.started_at), alert: t.status === "alert",
+});
+
+const toContact = (c: ContactRow): Contact => ({
+  id: c.id, name: c.name, rel: c.relation, phone: c.phone, isHereUser: !!c.contact_user_id, autoNotify: c.auto_notify,
+  role: c.role, checkin: c.checkin, nightOnly: c.night_only, battery: c.battery, keyword: c.keyword,
+  trips: c.trips_count, alerts: c.alerts_count, responds: responseTime(c.avg_response_secs),
+});
+
+const contactPatch = (p: Partial<Contact>) => {
+  const m: Record<string, unknown> = {};
+  if (p.name !== undefined) m.name = p.name;
+  if (p.rel !== undefined) m.relation = p.rel;
+  if (p.phone !== undefined) m.phone = p.phone;
+  if (p.role !== undefined) m.role = p.role;
+  if (p.autoNotify !== undefined) m.auto_notify = p.autoNotify;
+  if (p.checkin !== undefined) m.checkin = p.checkin;
+  if (p.nightOnly !== undefined) m.night_only = p.nightOnly;
+  if (p.battery !== undefined) m.battery = p.battery;
+  if (p.keyword !== undefined) m.keyword = p.keyword;
+  return m;
+};
+
+// ───────────────────────────────────────────── cuenta
+/** Envía el código de 6 dígitos al correo. Al registrarse se guardan nombre, celular y país. */
+export async function sendCode(email: string, opts: { createUser: boolean; redirectTo: string; data?: { full_name: string; phone: string; country: CountryCode } }) {
+  const { error } = await supabase.auth.signInWithOtp({
+    email: email.trim().toLowerCase(),
+    options: { shouldCreateUser: opts.createUser, emailRedirectTo: opts.redirectTo, data: opts.data },
+  });
+  if (error) throw error;
+}
+
+export async function verifyCode(email: string, token: string) {
+  const { data, error } = await supabase.auth.verifyOtp({ email: email.trim().toLowerCase(), token: token.trim(), type: "email" });
+  if (error) throw error;
+  return data.session;
+}
+
+export async function fetchProfile(userId: string): Promise<UserProfile | null> {
+  const row = ok(await supabase.from("profiles").select("*").eq("id", userId).maybeSingle<ProfileRow>());
+  return row ? toProfile(row) : null;
+}
+
+export async function updateProfile(userId: string, p: Partial<Pick<UserProfile, "name" | "phone" | "email" | "country">>) {
+  const m: Record<string, unknown> = {};
+  if (p.name !== undefined) m.full_name = p.name;
+  if (p.phone !== undefined) m.phone = p.phone;
+  if (p.email !== undefined) m.email = p.email;
+  if (p.country !== undefined) m.country = p.country;
+  ok(await supabase.from("profiles").update(m).eq("id", userId));
+}
+
+// ───────────────────────────────────────────── verificación de identidad
+function base64ToBytes(b64: string) {
+  const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const clean = b64.replace(/^data:[^,]+,/, "").replace(/[^A-Za-z0-9+/]/g, "");
+  const out = new Uint8Array(Math.floor((clean.length * 3) / 4));
+  let o = 0;
+  for (let i = 0; i < clean.length; i += 4) {
+    const n = (A.indexOf(clean[i]) << 18) | (A.indexOf(clean[i + 1]) << 12) | ((A.indexOf(clean[i + 2]) & 63) << 6) | (A.indexOf(clean[i + 3]) & 63);
+    out[o++] = (n >> 16) & 255;
+    if (i + 2 < clean.length) out[o++] = (n >> 8) & 255;
+    if (i + 3 < clean.length) out[o++] = n & 255;
   }
-  return delay(mockDrivers);
+  return out.slice(0, o);
 }
 
-export async function fetchReviews(plate: string): Promise<Review[]> {
-  if (supabase) {
-    // await supabase.from("reviews").select("*").eq("plate", plate).order("created_at", { ascending: false });
+/** Sube cédula (frente y reverso) + selfie al bucket privado y crea la solicitud de revisión. */
+export async function submitVerification(userId: string, photos: { front: string; back: string; selfie: string }) {
+  const paths = { front: `${userId}/front.jpg`, back: `${userId}/back.jpg`, selfie: `${userId}/selfie.jpg` };
+  for (const k of ["front", "back", "selfie"] as const) {
+    ok(await supabase.storage.from("verification-docs").upload(paths[k], base64ToBytes(photos[k]), { contentType: "image/jpeg", upsert: true }));
   }
-  return delay(mockReviews.filter((r) => r.plate === plate));
+  ok(await supabase.from("verification_submissions").insert({ doc_front_path: paths.front, doc_back_path: paths.back, selfie_path: paths.selfie }));
 }
 
-export async function postReview(review: Review): Promise<Review> {
-  if (supabase) {
-    // await supabase.from("reviews").insert(review);
-  }
-  return delay(review);
+// ───────────────────────────────────────────── conductores y testimonios
+export async function fetchDrivers(country: CountryCode): Promise<Driver[]> {
+  const rows = ok(await supabase.from("drivers_with_stats").select("*").eq("country", country).returns<DriverRow[]>());
+  return (rows ?? []).map(toDriver);
 }
 
-export async function fetchNetworkTrips() {
-  // Realtime: supabase.channel("trips").on("postgres_changes", { event: "*", schema: "public", table: "trips" }, cb).subscribe();
-  return delay(mockNetworkTrips);
+export async function fetchReviews(driverId: string): Promise<Review[]> {
+  const rows = ok(await supabase.from("reviews_feed").select("*").eq("driver_id", driverId).order("created_at", { ascending: false }).returns<FeedRow[]>());
+  return (rows ?? []).map(toReview);
 }
 
-export async function fetchActivity() {
-  return delay(mockActivity);
+export async function postReview(r: { driverId: string; tripId?: string; type: "rec" | "rep"; stars: number; text: string; tags: string[]; anon: boolean }) {
+  ok(await supabase.from("reviews").insert({
+    driver_id: r.driverId, trip_id: r.tripId ?? null, kind: r.type, stars: r.stars, text: r.text, tags: r.tags, anonymous: r.anon,
+  }));
 }
 
-export async function fetchContacts(): Promise<Contact[]> {
-  // await supabase.from("trusted_contacts").select("*").eq("owner_id", userId);
-  return delay(mockContacts);
+export async function fetchActivity(country: CountryCode): Promise<Activity[]> {
+  const rows = ok(await supabase.from("reviews_feed").select("*").eq("country", country).order("created_at", { ascending: false }).limit(10).returns<FeedRow[]>());
+  return (rows ?? []).map((r) => ({
+    id: r.id, plate: r.plate, kind: r.kind, quote: r.text, stars: r.stars,
+    tag: r.tags[0] ?? (r.kind === "rep" ? "Reporte" : "Recomendación"),
+    who: r.anonymous ? null : r.author_name, when: ago(r.created_at),
+  }));
 }
 
-export async function startTripRemote(trip: Trip) {
-  // await supabase.from("trips").insert({ ...trip, status: "route" });
-  // + notificar al círculo con una Edge Function (WhatsApp / push)
-  return delay(trip);
+// ───────────────────────────────────────────── viajes de la red
+export async function fetchNetworkTrips(): Promise<{ trips: NetworkTrip[]; watching: string[] }> {
+  const rows = ok(await supabase.from("network_trips").select("*").order("started_at", { ascending: false }).limit(20).returns<NetTripRow[]>()) ?? [];
+  const trips = rows.map((t): NetworkTrip => {
+    const done = t.status === "ok";
+    const mins = minutesSince(t.started_at);
+    return {
+      id: t.id, who: t.who, from: t.origin, to: t.destination, platform: t.platform, plate: t.plate, status: t.status,
+      eta: done && t.ended_at ? clock(t.ended_at) : "", at: clock(t.started_at),
+      watch: Math.max(0, t.watchers - (t.is_watching ? 1 : 0)),
+      progress: done ? 1 : Math.min(0.95, (mins * 60) / 1200),
+      left: done && t.ended_at ? `Llegó a las ${clock(t.ended_at)}` : `Salió hace ${mins} min`,
+    };
+  });
+  return { trips, watching: rows.filter((t) => t.is_watching).map((t) => t.id) };
 }
 
-export async function sendAlert(tripId: string) {
-  // await supabase.functions.invoke("send-alert", { body: { tripId } });
-  return delay(tripId);
+export async function setWatching(tripId: string, on: boolean, userId: string) {
+  if (on) ok(await supabase.from("trip_watchers").upsert({ trip_id: tripId, user_id: userId }, { ignoreDuplicates: true }));
+  else ok(await supabase.from("trip_watchers").delete().eq("trip_id", tripId).eq("user_id", userId));
+}
+
+// ───────────────────────────────────────────── mi viaje
+export async function fetchActiveTrip(userId: string): Promise<Trip | null> {
+  const row = ok(await supabase.from("trips").select("*").eq("user_id", userId).in("status", ["route", "alert"]).order("started_at", { ascending: false }).limit(1).maybeSingle<TripRow>());
+  return row ? toTrip(row) : null;
+}
+
+export async function startTrip(t: Omit<Trip, "id" | "startedAt" | "alert">): Promise<Trip> {
+  const row = ok(await supabase.from("trips").insert({
+    plate: t.plate, driver_name: t.driverName.trim(), platform: t.platform, vehicle_type: t.vehicleType,
+    origin: t.from.trim(), destination: t.to.trim(), visibility: t.visibility, notify: t.notify, share_link: t.link ?? null,
+  }).select("*").single<TripRow>());
+  if (!row) throw new Error("No pudimos iniciar el viaje.");
+  return toTrip(row);
+}
+
+export async function pushLocation(tripId: string, c: { lat: number; lng: number; accuracy?: number | null }) {
+  ok(await supabase.from("trip_locations").insert({ trip_id: tripId, lat: c.lat, lng: c.lng, accuracy: c.accuracy ?? null }));
+}
+
+export async function sendAlert(tripId: string, c?: { lat: number; lng: number } | null) {
+  ok(await supabase.from("alerts").insert({ trip_id: tripId, lat: c?.lat ?? null, lng: c?.lng ?? null }));
+}
+
+export async function resolveAlert(tripId: string) {
+  ok(await supabase.from("alerts").update({ resolved_at: new Date().toISOString() }).eq("trip_id", tripId).is("resolved_at", null));
 }
 
 export async function confirmArrival(tripId: string) {
-  // await supabase.from("trips").update({ status: "ok", ended_at: new Date() }).eq("id", tripId);
-  return delay(tripId);
+  ok(await supabase.from("trips").update({ status: "ok", ended_at: new Date().toISOString() }).eq("id", tripId));
+}
+
+// ───────────────────────────────────────────── círculo de confianza
+export async function fetchContacts(): Promise<Contact[]> {
+  const rows = ok(await supabase.from("trusted_contacts_with_stats").select("*").order("created_at").returns<ContactRow[]>());
+  return (rows ?? []).map(toContact);
+}
+
+export async function addContact(c: Pick<Contact, "name" | "rel" | "phone">): Promise<Contact> {
+  const row = ok(await supabase.from("trusted_contacts").insert({ name: c.name.trim(), relation: c.rel.trim(), phone: c.phone.trim() }).select("*").single());
+  return toContact({ ...(row as ContactRow), trips_count: 0, alerts_count: 0, avg_response_secs: null });
+}
+
+export async function updateContact(id: string, p: Partial<Contact>) {
+  const m = contactPatch(p);
+  if (Object.keys(m).length) ok(await supabase.from("trusted_contacts").update(m).eq("id", id));
+}
+
+export async function removeContact(id: string) {
+  ok(await supabase.from("trusted_contacts").delete().eq("id", id));
 }

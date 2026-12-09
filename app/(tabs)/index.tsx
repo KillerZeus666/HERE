@@ -1,19 +1,13 @@
-import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { ActiveTripCard } from "@/components/trips";
 import { Avatar, Card, Logo, Plate, Screen, SectionTitle, Tag } from "@/components/ui";
-import { fetchActivity, fetchNetworkTrips } from "@/services/api";
 import { useApp } from "@/lib/store";
-import type { Activity, NetworkTrip } from "@/lib/types";
 
 /** Inicio: viajes activos de la red + actividad reciente de placas. */
 export default function Home() {
-  const { user, trip, watching, toggleWatch } = useApp();
-  const [trips, setTrips] = useState<NetworkTrip[]>([]);
-  const [activity, setActivity] = useState<Activity[]>([]);
-  useEffect(() => { fetchNetworkTrips().then(setTrips); fetchActivity().then(setActivity); }, []);
+  const { user, trip, watching, toggleWatch, networkTrips: trips, activity } = useApp();
 
   return (
     <Screen>
@@ -32,9 +26,13 @@ export default function Home() {
         </Pressable>
       </View>
       <SectionTitle title="Viajes activos" />
-      <View className="px-5">{trips.map((t) => <ActiveTripCard key={t.id} trip={t} watching={watching.includes(t.id)} onWatch={() => toggleWatch(t.id)} />)}</View>
+      <View className="px-5">
+        {trips.map((t) => <ActiveTripCard key={t.id} trip={t} watching={watching.includes(t.id)} onWatch={() => toggleWatch(t.id)} />)}
+        {!trips.length ? <Text className="py-4 text-center font-sans text-[14px] text-ink2">Nadie de tu red está viajando ahora.</Text> : null}
+      </View>
       <SectionTitle title="Actividad reciente" />
       <View className="px-5">
+        {!activity.length ? <Text className="py-4 text-center font-sans text-[14px] text-ink2">Aún no hay testimonios en tu país.</Text> : null}
         {activity.map((a) => (
           <Card key={a.id} tone={a.kind === "rep" ? "alert" : "default"} className="mb-3" onPress={() => router.push(`/driver/${a.plate}`)}>
             <View className="flex-row items-center justify-between"><Plate plate={a.plate} size="sm" /><Text className="font-sans text-[12px] text-ink2">{a.when}</Text></View>

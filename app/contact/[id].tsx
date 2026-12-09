@@ -2,6 +2,7 @@ import { Alert, Linking, Switch, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { MessageCircle, Trash2 } from "lucide-react-native";
 import { Avatar, BackButton, Button, Card, Input, Screen, SectionTitle, Segmented } from "@/components/ui";
+import { COUNTRIES } from "@/lib/plates";
 import { useApp } from "@/lib/store";
 import { colors } from "@/lib/theme";
 import type { Contact } from "@/lib/types";
@@ -9,7 +10,7 @@ import type { Contact } from "@/lib/types";
 /** Perfil de un contacto del círculo: estadísticas y ajustes de aviso. */
 export default function ContactProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { contacts, updateContact, removeContact } = useApp();
+  const { contacts, updateContact, removeContact, user } = useApp();
   const c = contacts.find((x) => x.id === id);
   if (!c) return <Screen><View className="p-5"><BackButton /></View></Screen>;
   const set = (p: Partial<Contact>) => updateContact(c.id, p);
@@ -34,7 +35,7 @@ export default function ContactProfile() {
           <Card key={String(l)} className="flex-1 items-center p-3"><Text className="font-display text-[20px] text-ink dark:text-night-text">{v}</Text><Text className="font-sans text-[12px] text-ink2">{l}</Text></Card>
         ))}
       </View>
-      <View className="mt-4 px-5"><Button variant="ok" title="Escribir por WhatsApp" icon={MessageCircle} onPress={() => Linking.openURL(`https://wa.me/57${c.phone.replace(/\D/g, "")}`)} /></View>
+      <View className="mt-4 px-5"><Button variant="ok" title="Escribir por WhatsApp" icon={MessageCircle} onPress={() => Linking.openURL(`https://wa.me/${COUNTRIES[user.country].dial.replace(/\D/g, "")}${c.phone.replace(/\D/g, "")}`)} /></View>
       <SectionTitle title="Rol" />
       <View className="px-5"><Segmented options={[["main", "Principal"], ["backup", "Respaldo"]]} value={c.role} onChange={(role) => set({ role })} /></View>
       <SectionTitle title="Avisos" />

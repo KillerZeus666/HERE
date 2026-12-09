@@ -10,7 +10,14 @@ npx expo install --fix     # alinea versiones con tu SDK de Expo
 npx expo start             # abre en Expo Go o simulador
 ```
 
-> La biometría real necesita un dispositivo con Face ID/huella registrada. En simulador o web la app continúa automáticamente (modo desarrollo, ver `components/auth/BiometricButton.tsx`).
+> La biometría real necesita un dispositivo con Face ID/huella registrada. En simulador o web la app continúa automáticamente **solo en modo desarrollo** (`__DEV__`); en producción se exige biometría (ver `components/auth/BiometricButton.tsx`).
+
+## Cómo se entra
+
+1. **Registro:** país → datos → código de 6 dígitos al correo → cédula (frente y reverso) + selfie con la cámara → *en revisión*.
+2. **Aprobación manual** desde Supabase (ver `supabase/README.md`). La app pasa sola a la red en cuanto se aprueba.
+3. **Siguientes veces:** la sesión queda cifrada en el teléfono (`expo-secure-store`) y se desbloquea solo con Face ID / huella.
+4. **Teléfono nuevo o tras cerrar sesión:** el código del correo una vez más.
 
 ## Estructura
 
@@ -18,6 +25,7 @@ npx expo start             # abre en Expo Go o simulador
 app/
   _layout.tsx            fuentes, AppProvider, Stack raíz
   index.tsx              redirección según sesión
+  auth-callback.tsx      destino del enlace del correo
   (auth)/                welcome · login (biometría) · register (país + datos) · verify (cédula + selfie)
   (tabs)/                index (viajes activos) · trip (monitoreo + SOS + llegada) · drivers (placas) · profile
   trip/share.tsx         modal para compartir viaje
@@ -28,19 +36,18 @@ components/
   trips/                 TripMonitor, TripMap, ActiveTripCard, SOSButton, ArrivalConfirm, ShareTripForm
   drivers/               PlateSearch, DriverCard, ReviewList, ReviewForm, VehicleArt
   auth/                  DocumentCapture, SelfieCapture, BiometricButton, CountryPicker
-data/mockData.ts         datos de prueba (marcados con TODO(supabase))
-services/api.ts          ÚNICA capa de datos; cambia aquí los mocks por Supabase
-lib/                     tipos, tema, placas por país, store (Context), haptics, cliente Supabase
+services/api.ts          ÚNICA capa de datos (consultas a Supabase)
+lib/                     tipos, tema, placas por país, store (sesión, Realtime, GPS), fechas, cliente Supabase
+supabase/                migraciones SQL, plantillas de correo y guía de aprobación
 ```
 
-## Conectar Supabase
+## Supabase
 
-1. Copia `.env.example` a `.env` y llena `EXPO_PUBLIC_SUPABASE_URL` y `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
-2. Crea las tablas `profiles`, `drivers`, `reviews`, `trips`, `trusted_contacts` (los tipos están en `lib/types.ts`).
-3. Descomenta las consultas en `services/api.ts`. Las pantallas no cambian.
+Copia `.env.example` a `.env` y pon la publishable key. El esquema, RLS, Storage y Realtime están en `supabase/migrations/` y la guía en `supabase/README.md`.
 
 ## Pendiente para producción
 
-- Mapa real: `react-native-maps` con Google Maps API en `components/trips/TripMap.tsx`.
-- Cámara y KYC: `expo-camera` + proveedor (Truora, Metamap o Veriff) en `DocumentCapture`/`SelfieCapture`.
-- Envío de alertas por WhatsApp/push: Edge Function de Supabase en `sendAlert`.
+- Mapa real: `react-native-maps` con Google Maps API en `components/trips/TripMap.tsx` (la ubicación ya se guarda en `trip_locations`).
+- KYC automático: proveedor (Truora, Metamap o Veriff) en lugar de la revisión manual.
+- Envío automático de avisos por WhatsApp/push: Edge Function. Hoy los avisos quedan registrados en `contact_notifications` y el SOS abre WhatsApp con el mensaje listo para la contacta principal.
+- SMTP propio para que el correo traiga el código (ver `supabase/README.md`).

@@ -1,15 +1,35 @@
 import "../global.css";
 import { useEffect } from "react";
-import { Stack } from "expo-router";
+import { Stack, router, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
 import { useFonts, Outfit_600SemiBold, Outfit_700Bold } from "@expo-google-fonts/outfit";
 import { Figtree_400Regular, Figtree_500Medium, Figtree_600SemiBold, Figtree_700Bold } from "@expo-google-fonts/figtree";
 import { CormorantGaramond_700Bold_Italic } from "@expo-google-fonts/cormorant-garamond";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { AppProvider } from "@/lib/store";
+import { AppProvider, useApp } from "@/lib/store";
 
 SplashScreen.preventAutoHideAsync();
+
+/**
+ * Lleva a cada usuaria a donde le toca según su sesión:
+ * sin sesión → bienvenida · sesión bloqueada → biometría · sin aprobar → verificación · aprobada → app.
+ */
+function AuthGate() {
+  const { ready, hasSession, unlocked, profileLoaded, user } = useApp();
+  const seg = useSegments() as string[];
+  const where = seg[0] === "(auth)" ? seg[1] ?? "welcome" : seg[0] ?? "index";
+  useEffect(() => {
+    if (!ready || where === "index") return;
+    const entry = ["welcome", "login", "register", "auth-callback"];
+    if (!hasSession) { if (!entry.includes(where)) router.replace("/(auth)/welcome"); return; }
+    if (!unlocked) { if (!["login", "register", "auth-callback"].includes(where)) router.replace("/(auth)/login"); return; }
+    if (!profileLoaded) return;
+    if (user.verificationStatus !== "approved") { if (where !== "verify") router.replace("/(auth)/verify"); return; }
+    if (entry.includes(where)) router.replace("/(tabs)");
+  }, [ready, hasSession, unlocked, profileLoaded, user.verificationStatus, where]);
+  return null;
+}
 
 export default function RootLayout() {
   const [loaded] = useFonts({ Outfit_600SemiBold, Outfit_700Bold, Figtree_400Regular, Figtree_500Medium, Figtree_600SemiBold, Figtree_700Bold, CormorantGaramond_700Bold_Italic });
@@ -25,7 +45,9 @@ export default function RootLayout() {
           <Stack.Screen name="trip/share" options={{ presentation: "modal" }} />
           <Stack.Screen name="driver/[plate]" />
           <Stack.Screen name="contact/[id]" />
+          <Stack.Screen name="auth-callback" />
         </Stack>
+        <AuthGate />
       </AppProvider>
     </SafeAreaProvider>
   );

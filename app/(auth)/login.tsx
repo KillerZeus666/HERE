@@ -1,20 +1,72 @@
+import { useState } from "react";
 import { Text, View } from "react-native";
-import { router } from "expo-router";
 import { BiometricButton } from "@/components/auth";
-import { Avatar, BackButton, Logo, Screen } from "@/components/ui";
+import { Avatar, BackButton, Button, Input, Logo, Screen, ScreenHeader } from "@/components/ui";
 import { useApp } from "@/lib/store";
 
+/**
+ * Con sesión guardada en este teléfono: solo rostro o huella.
+ * Sin sesión (teléfono nuevo o cerró sesión): una vez el código del correo.
+ * AuthGate la lleva a la app o a la verificación al entrar.
+ */
 export default function Login() {
-  const { user, signIn } = useApp();
-  return (
+  const { user, hasSession, signIn } = useApp();
+  if (hasSession) return (
     <Screen scroll={false} className="justify-between px-6 pb-6" edges={["top", "bottom"]}>
       <View className="flex-row items-center justify-between"><BackButton /><Logo size={20} /></View>
       <View className="items-center">
-        <Avatar name={user.name} uri={user.photoUri} size={96} verified />
-        <Text className="mt-4 font-display text-[26px] text-ink dark:text-night-text">Hola, {user.name.split(" ")[0]}</Text>
+        <Avatar name={user.name || "HERE"} uri={user.photoUri} size={96} verified={user.verified} />
+        <Text className="mt-4 font-display text-[26px] text-ink dark:text-night-text">Hola{user.name ? `, ${user.name.split(" ")[0]}` : ""}</Text>
         <Text className="mt-1 text-center font-sans text-[15px] text-ink2">Para proteger tu cuenta solo entras con tu rostro o tu huella. Nunca con códigos SMS.</Text>
       </View>
-      <BiometricButton onSuccess={() => { signIn(); router.replace("/(tabs)"); }} />
+      <BiometricButton onSuccess={signIn} />
+    </Screen>
+  );
+  return <EmailLogin />;
+}
+
+function EmailLogin() {
+  const { sendCode, verifyCode } = useApp();
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const send = async () => {
+    setBusy(true); setError("");
+    try { await sendCode(email, "login"); setSent(true); }
+    catch (e) {
+      const m = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : "";
+      setError(/signups not allowed|not found/i.test(m) ? "No hay una cuenta con ese correo. Crea tu cuenta primero." : m || "Intenta de nuevo.");
+    } finally { setBusy(false); }
+  };
+  const confirm = async () => {
+    setBusy(true); setError("");
+    try { await verifyCode(email, code); }
+    catch { setError("El código no es válido o ya venció."); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <Screen keyboardShouldPersistTaps="handled">
+      <ScreenHeader back title={sent ? "Revisa tu correo" : "Entra a tu cuenta"}
+        subtitle={sent ? `Te enviamos un código de 6 dígitos a ${email.trim()}.` : "Es nuevo este teléfono: confirma tu correo una sola vez. Después entras con tu rostro o huella."} />
+      <View className="gap-4 px-5">
+        {!sent ? (
+          <>
+            <Input label="Correo" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" error={error} />
+            <Button title="Enviarme el código" disabled={!/^\S+@\S+\.\S+$/.test(email.trim())} loading={busy} onPress={send} />
+          </>
+        ) : (
+          <>
+            <Input label="Código" value={code} onChangeText={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))} keyboardType="number-pad" autoFocus
+              error={error} hint="Si en vez de un código te llegó un enlace, ábrelo desde este celular." inputClassName="font-displaySemi tracking-widest" />
+            <Button title="Entrar" disabled={code.length !== 6} loading={busy} onPress={confirm} />
+            <Button title="Reenviar código" variant="ghost" disabled={busy} onPress={send} />
+          </>
+        )}
+      </View>
     </Screen>
   );
 }

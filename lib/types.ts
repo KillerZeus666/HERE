@@ -3,8 +3,10 @@ export type VehicleType = "car" | "moto";
 export type CountryCode = "CO" | "MX" | "PE" | "CL" | "AR" | "EC" | "ES";
 export type Visibility = "circle" | "net" | "both";
 export type TripStatus = "route" | "ok" | "alert";
+export type VerificationStatus = "pending" | "in_review" | "approved" | "rejected";
 
 export interface Driver {
+  id: string;
   plate: string;
   name: string;
   platform: PlatformName;
@@ -21,6 +23,8 @@ export interface Driver {
 export interface Review {
   id: string;
   plate: string;
+  driverId?: string;
+  tripId?: string;
   type: "rec" | "rep";
   author: string;
   anon: boolean;
@@ -76,6 +80,7 @@ export interface Contact {
 
 export interface Trip {
   id: string;
+  driverId?: string;
   plate: string;
   driverName: string;
   platform: PlatformName;
@@ -95,5 +100,6 @@ export interface UserProfile {
   email: string;
   country: CountryCode;
   verified: boolean;
+  verificationStatus: VerificationStatus;
   photoUri?: string;
 }
