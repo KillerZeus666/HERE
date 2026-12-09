@@ -9,16 +9,35 @@ import type { LatLng, Position } from "@/lib/types";
 import { fetchRoute } from "@/services/places";
 
 const ll = (c: LatLng) => ({ latitude: c.lat, longitude: c.lng });
-const PAD = { top: 48, right: 40, bottom: 40, left: 40 };
+// Margen del encuadre: arriba deja sitio al badge del GPS.
+const PAD = { top: 72, right: 48, bottom: 48, left: 48 };
 
-// Las rutas se piden una vez por par origen-destino (Google/OSRM tienen límites).
+// Las rutas se piden una vez por par origen-destino (Google/OSRM tienen límites). Si la respuesta fue la
+// línea recta de respaldo (OSRM tardó o falló), no se guarda: la próxima apertura vuelve a intentar.
 const routeCache = new Map<string, Promise<LatLng[]>>();
 const routeFor = (a: LatLng, b: LatLng) => {
   const k = `${a.lat.toFixed(5)},${a.lng.toFixed(5)}>${b.lat.toFixed(5)},${b.lng.toFixed(5)}`;
   let p = routeCache.get(k);
-  if (!p) { p = fetchRoute(a, b); routeCache.set(k, p); }
+  if (!p) {
+    p = fetchRoute(a, b).then((r) => { if (r.length <= 2) routeCache.delete(k); return r; }, (e) => { routeCache.delete(k); throw e; });
+    routeCache.set(k, p);
+  }
   return p;
 };
+
+/** Divide la ruta en el punto del vehículo: tramo recorrido y tramo restante. */
+function splitRoute(route: LatLng[], car: LatLng | null): { done: LatLng[]; left: LatLng[] } {
+  if (!car || route.length < 2) return { done: [], left: route };
+  let best = 0, bestD = Infinity;
+  route.forEach((p, i) => {
+    const d = (p.lat - car.lat) ** 2 + (p.lng - car.lng) ** 2;
+    if (d < bestD) { bestD = d; best = i; }
+  });
+  return { done: [...route.slice(0, best + 1), car], left: [car, ...route.slice(best + 1)] };
+}
+
+/** Rosa del tramo ya recorrido (más suave que el restante). */
+const DONE_COLOR = "#E91E8C66";
 
 interface Props {
   origin?: LatLng;
@@ -41,7 +60,7 @@ const VIVID = "#E91E8C";
 function VehicleDot({ color, estimated }: { color: string; estimated?: boolean }) {
   return (
     <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: color + "33", alignItems: "center", justifyContent: "center", opacity: estimated ? 0.9 : 1 }}>
-      <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: color, borderWidth: 2.5, borderColor: "#fff", borderStyle: estimated ? "dashed" : "solid", alignItems: "center", justifyContent: "center" }}>
+      <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: color, borderWidth: 2.5, borderColor: "#fff", alignItems: "center", justifyContent: "center" }}>
         <Car size={15} color="#fff" />
       </View>
     </View>
@@ -129,28 +148,43 @@ export function LiveTripMap({ origin, destination, current, alert = false, heigh
   const [route, setRoute] = useState<LatLng[]>([]);
   const [ready, setReady] = useState(false);
 
+  // Android no dibuja marcadores personalizados con tracksViewChanges={false} desde el primer frame:
+  // se dejan "vivos" un momento para que se pinten y luego se congelan (rendimiento).
+  const [settled, setSettled] = useState(false);
+  const dot = alert ? colors.bad : VIVID;
+  useEffect(() => {
+    setSettled(false);
+    const t = setTimeout(() => setSettled(true), 900);
+    return () => clearTimeout(t);
+  }, [ready, dot, !!current]);
+  const track = !settled;
+
   const oLat = origin?.lat, oLng = origin?.lng, dLat = destination?.lat, dLng = destination?.lng;
   useEffect(() => {
+    setRoute([]);
     if (oLat == null || oLng == null || dLat == null || dLng == null) return;
     let alive = true;
     routeFor({ lat: oLat, lng: oLng }, { lat: dLat, lng: dLng }).then((r) => { if (alive) setRoute(r); }).catch(() => {});
     return () => { alive = false; };
   }, [oLat, oLng, dLat, dLng]);
 
-  // Sin GPS: punto estimado del recorrido según el tiempo transcurrido.
-  const estimated = useMemo(() => {
-    if (current || progress == null || !origin || !destination) return null;
-    return pointAlong(route.length > 1 ? route : [origin, destination], progress);
-  }, [current, progress, origin, destination, route]);
+  // Mientras llega la ruta vial (o si OSRM no responde): línea directa entre origen y destino.
+  const path = useMemo<LatLng[]>(() => (route.length > 1 ? route : origin && destination ? [origin, destination] : []), [route, origin, destination]);
+  const real = route.length > 2;
 
-  // Encuadra todo el recorrido (ruta completa + origen, destino y vehículo) apenas carga el mapa o la ruta,
-  // y de nuevo cuando el vehículo avanza ~1 km. La clave usa coordenadas redondeadas: releer el viaje
-  // (objetos nuevos con los mismos valores) o cada punto GPS pequeño no vuelve a mover la cámara.
+  // Sin GPS: punto del recorrido proporcional al tiempo transcurrido.
+  const estimated = useMemo(() => {
+    if (current || progress == null || path.length < 2) return null;
+    return pointAlong(path, progress);
+  }, [current, progress, path]);
+
   const car = current ?? estimated;
-  const frame = useMemo(() => {
-    const base = route.length > 1 ? route : [origin, destination].filter((c): c is LatLng => !!c);
-    return [...base, ...(car ? [car] : [])];
-  }, [route, origin, destination, car]);
+  const { done, left } = useMemo(() => splitRoute(path, car), [path, car]);
+
+  // Encuadra todo el recorrido (ruta, origen, destino y vehículo) apenas carga el mapa o la ruta, y de nuevo
+  // cuando el vehículo avanza ~1 km. La clave usa coordenadas redondeadas: releer el viaje (objetos nuevos con
+  // los mismos valores) o cada punto GPS pequeño no vuelve a mover la cámara.
+  const frame = useMemo(() => [...path, ...(origin ? [origin] : []), ...(destination ? [destination] : []), ...(car ? [car] : [])], [path, origin, destination, car]);
   const r4 = (c?: LatLng | null) => (c ? `${c.lat.toFixed(4)},${c.lng.toFixed(4)}` : "-");
   const frameKey = `${r4(origin)}|${r4(destination)}|${route.length}|${car ? `${car.lat.toFixed(2)},${car.lng.toFixed(2)}` : "-"}`;
   const lastKey = useRef("");
@@ -163,7 +197,7 @@ export function LiveTripMap({ origin, destination, current, alert = false, heigh
     if (!ready || lastKey.current === frameKey) return;
     lastKey.current = frameKey;
     // Un instante para que el MapView tenga su tamaño final (si no, Android ignora el primer encuadre).
-    const t = setTimeout(fit, 120);
+    const t = setTimeout(fit, 150);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, frameKey]);
@@ -177,30 +211,36 @@ export function LiveTripMap({ origin, destination, current, alert = false, heigh
     );
   }
 
-  const dot = alert ? colors.bad : VIVID;
   return (
     <View style={{ height, overflow: "hidden", borderRadius: 20 }} className="bg-[#F3EEF4] dark:bg-night-card">
       <MapView ref={map} style={{ flex: 1 }} onMapReady={() => setReady(true)} onLayout={() => { if (ready) fit(); }} showsUserLocation={showsUserLocation}
         showsCompass={false} toolbarEnabled={false} pitchEnabled={false}>
-        {route.length > 1 ? <Polyline coordinates={route.map(ll)} strokeColor={VIVID} strokeWidth={5} lineCap="round" lineJoin="round" />
-          : origin && destination ? <Polyline coordinates={[ll(origin), ll(destination)]} strokeColor={VIVID} strokeWidth={4} lineDashPattern={[8, 8]} /> : null}
+        {/* Tramo restante en #E91E8C (4 px; punteado mientras es la línea directa) y tramo recorrido más suave */}
+        {left.length > 1 ? (
+          <Polyline coordinates={left.map(ll)} strokeColor={alert ? colors.bad : VIVID} strokeWidth={4} lineCap="round" lineJoin="round" zIndex={2}
+            lineDashPattern={real ? undefined : [10, 8]} />
+        ) : null}
+        {done.length > 1 ? (
+          <Polyline coordinates={done.map(ll)} strokeColor={DONE_COLOR} strokeWidth={4} lineCap="round" lineJoin="round" zIndex={1}
+            lineDashPattern={real ? undefined : [10, 8]} />
+        ) : null}
         {origin ? (
-          <Marker coordinate={ll(origin)} title="Salida" anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false}>
+          <Marker coordinate={ll(origin)} title="Salida" anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={track} zIndex={3}>
             <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: colors.ink, borderWidth: 3, borderColor: "#fff" }} />
           </Marker>
         ) : null}
         {destination ? (
-          <Marker coordinate={ll(destination)} title="Destino" anchor={{ x: 0.5, y: 1 }} tracksViewChanges={false}>
-            <MapPin size={34} color="#fff" fill={colors.brandInk} strokeWidth={1.5} />
+          <Marker coordinate={ll(destination)} title="Destino" anchor={{ x: 0.5, y: 1 }} tracksViewChanges={track} zIndex={3}>
+            <View style={{ width: 36, height: 36, alignItems: "center", justifyContent: "flex-end" }}>
+              <MapPin size={34} color="#fff" fill={colors.brandInk} strokeWidth={1.5} />
+            </View>
           </Marker>
         ) : null}
-        {current ? (
-          <Marker key={dot} coordinate={ll(current)} title={alert ? "Alerta activa" : "Ubicación actual"} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false}>
-            <VehicleDot color={dot} />
-          </Marker>
-        ) : estimated ? (
-          <Marker key={`est-${dot}`} coordinate={ll(estimated)} title="Posición estimada" description="Según el tiempo de viaje" anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false}>
-            <VehicleDot color={dot} estimated />
+        {car ? (
+          <Marker key={`${current ? "live" : "est"}-${dot}`} coordinate={ll(car)} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={track} zIndex={4}
+            title={current ? (alert ? "Alerta activa" : "Ubicación en vivo") : "Posición estimada en ruta"}
+            description={current ? undefined : "Según el tiempo de viaje"}>
+            <VehicleDot color={dot} estimated={!current} />
           </Marker>
         ) : null}
       </MapView>

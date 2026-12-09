@@ -13,7 +13,7 @@ import { colors } from "@/lib/theme";
 import { clock, minutesSince } from "@/lib/time";
 import type { LatLng, Position, Trip, TripCompanion } from "@/lib/types";
 import * as api from "@/services/api";
-import { geocodeText } from "@/services/places";
+import { resolvePlace, type ResolvedPlace } from "@/services/places";
 import { LiveTripMap } from "./LiveTripMap";
 import { TripExperience } from "./TripExperience";
 
@@ -51,15 +51,30 @@ function Stat({ icon: Icon, label, value }: { icon: typeof Clock; label: string;
   );
 }
 
-/** Badge flotante del mapa: ubicación en vivo, última señal o sin señal. */
-function GpsBadge({ pos, hint }: { pos: Position | null; hint?: string }) {
+/**
+ * Badge flotante del mapa: "Ubicación en vivo", "Última señal hace X min" o "Posición estimada en ruta"
+ * (cuando aún no llegan puntos GPS y el carro se dibuja según el tiempo transcurrido).
+ */
+function GpsBadge({ pos, hint, approx }: { pos: Position | null; hint?: string; approx?: boolean }) {
   const age = pos ? minutesSince(pos.at) : null;
   const live = age != null && age < 2;
-  const label = live ? "Ubicación en vivo" : age != null ? `Última señal hace ${age} min` : hint ?? "Sin señal GPS aún";
+  const label = live ? "Ubicación en vivo" : age != null ? `Última señal hace ${age} min` : "Posición estimada en ruta";
   return (
-    <View className="flex-row items-center gap-1.5 rounded-full bg-white/95 px-3 py-1.5 shadow-sm dark:bg-night-card/95">
-      <View className={`h-2 w-2 rounded-full ${live ? "bg-ok" : age != null ? "bg-warn" : "bg-muted"}`} />
-      <Text className="font-sansSemi text-[12px] text-ink dark:text-night-text">{label}</Text>
+    <View className="items-start gap-1">
+      <View className="flex-row items-center gap-1.5 rounded-full bg-white/95 px-3 py-1.5 dark:bg-night-card/95">
+        <View className={`h-2 w-2 rounded-full ${live ? "bg-ok" : age != null ? "bg-warn" : "bg-brand"}`} />
+        <Text className="font-sansSemi text-[12px] text-ink dark:text-night-text">{label}</Text>
+      </View>
+      {!pos && hint ? (
+        <View className="rounded-full bg-white/90 px-2.5 py-1 dark:bg-night-card/90">
+          <Text className="font-sans text-[11px] text-ink2 dark:text-night-text2">{hint}</Text>
+        </View>
+      ) : null}
+      {approx ? (
+        <View className="rounded-full bg-warnSoft px-2.5 py-1">
+          <Text className="font-sansSemi text-[11px] text-warnInk">Ruta aproximada por zona</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -202,7 +217,7 @@ export function TripDetail({ id, inTab }: Props) {
   const [cancel, setCancel] = useState(false);
   const [, setTick] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [geo, setGeo] = useState<{ from?: LatLng; to?: LatLng }>({});
+  const [geo, setGeo] = useState<{ from?: ResolvedPlace; to?: ResolvedPlace }>({});
   const isWatching = watching.includes(id);
 
   useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 30_000); return () => clearInterval(t); }, []);
@@ -256,12 +271,24 @@ export function TripDetail({ id, inTab }: Props) {
   useEffect(() => {
     if (!fromText && !toText) return;
     let alive = true;
-    Promise.all([fromText ? geocodeText(fromText) : null, toText ? geocodeText(toText) : null]).then(([f, t]) => {
-      if (alive) setGeo({ from: f ?? undefined, to: t ?? undefined });
-    });
+    // resolvePlace nunca falla en blanco: geocodificador → cuadrícula de Bogotá / localidad → centro de la ciudad.
+    Promise.all([fromText ? resolvePlace(fromText) : undefined, toText ? resolvePlace(toText) : undefined]).then(([f, t]) => {
+      if (alive) setGeo({ from: f, to: t });
+    }).catch(() => {});
     return () => { alive = false; };
   }, [fromText, toText]);
-  const from = trip?.fromCoords ?? geo.from, to = trip?.toCoords ?? geo.to;
+  const from: LatLng | undefined = trip?.fromCoords ?? (geo.from && { lat: geo.from.lat, lng: geo.from.lng });
+  let to: LatLng | undefined = trip?.toCoords ?? (geo.to && { lat: geo.to.lat, lng: geo.to.lng });
+  // Si ambas cayeron en el mismo punto de referencia, el destino se separa ~2 km para que la ruta se vea.
+  if (from && to && !trip?.toCoords && Math.abs(from.lat - to.lat) < 1e-4 && Math.abs(from.lng - to.lng) < 1e-4) to = { lat: to.lat + 0.014, lng: to.lng + 0.012 };
+  // La dueña completa en la base las coordenadas que faltaban (solo las exactas): así las acompañantes ven la ruta.
+  const tripIdForSave = trip?.id;
+  useEffect(() => {
+    if (!isMine || !tripIdForSave) return;
+    const f = geo.from?.precision === "exact" ? geo.from : undefined, t = geo.to?.precision === "exact" ? geo.to : undefined;
+    if (f || t) api.saveTripCoords(tripIdForSave, { from: f && { lat: f.lat, lng: f.lng }, to: t && { lat: t.lat, lng: t.lng } }).catch(() => {});
+  }, [isMine, tripIdForSave, geo.from, geo.to]);
+  const approxRoute = (!!geo.from && geo.from.precision !== "exact") || (!!geo.to && geo.to.precision !== "exact");
 
   // Lista optimista: al tocar Acompañar apareces al instante; al dejarlo, desapareces. El servidor confirma después.
   // Mi propia fila siempre con mi nombre y foto del perfil cargado (aunque la base devuelva el respaldo).
@@ -326,14 +353,14 @@ export function TripDetail({ id, inTab }: Props) {
   const etaMin = total - minsAgo;
   const arrival = clock(new Date(trip.startedAt + total * 60_000).toISOString());
   const progress = live ? Math.min(0.95, minsAgo / total) : 1;
-  const gpsHint = isMine ? "Buscando tu ubicación…" : isWatching ? "Sin señal GPS aún" : "Acompáñala para ver su ubicación";
+  const gpsHint = isMine ? "Buscando tu GPS…" : isWatching ? "Sin señal GPS aún" : "Acompáñala para verla en vivo";
 
   return (
     <View style={{ paddingTop: insets.top }} className="flex-1 bg-canvas dark:bg-night-bg">
       {header}
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 24, gap: 12 }}>
         <LiveTripMap origin={from} destination={to} current={pos} alert={status === "alert"} height={240} progress={progress}
-          overlay={<GpsBadge pos={pos} hint={gpsHint} />} />
+          overlay={<GpsBadge pos={pos} hint={gpsHint} approx={approxRoute} />} />
 
         {status === "alert" ? (
           <Card tone="alert">

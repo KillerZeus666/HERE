@@ -9,6 +9,7 @@
  * La clave queda dentro de la app (EXPO_PUBLIC_*): restríngela en Google Cloud a esas APIs.
  */
 import type { LatLng, Place } from "@/lib/types";
+import { BOGOTA_CENTER, bogotaGrid, mentionsOtherCity, zoneOf } from "@/lib/zones";
 
 const GOOGLE_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() || "";
 export const hasGoogleKey = !!GOOGLE_KEY;
@@ -89,21 +90,68 @@ export async function placeDetails(s: Suggestion, sessionToken: string): Promise
 }
 
 // ───────────────────────────────────────────── texto → coordenadas (viajes sin coordenadas guardadas)
-const geoCache = new Map<string, Promise<LatLng | null>>();
+/** exact: geocodificador · approx: cuadrícula de Bogotá o localidad · city: solo la ciudad (último recurso). */
+export type GeoPrecision = "exact" | "approx" | "city";
+export interface ResolvedPlace extends LatLng { precision: GeoPrecision }
+
+const geoCache = new Map<string, Promise<ResolvedPlace>>();
+const inColombia = (c: LatLng) => c.lat > -4.3 && c.lat < 12.6 && c.lng > -79.1 && c.lng < -66.8;
+
+/** "Carrera 80J # 12-30, Kennedy, Bogotá" → variantes más fáciles para los geocodificadores. */
+function queryVariants(text: string) {
+  const clean = text.replace(/\s+/g, " ").trim();
+  const first = clean.split(",")[0].trim();
+  const noHash = first.replace(/\s*(#|no\.?|n°)\s*/gi, " ").replace(/\s*-\s*/g, "-");
+  const city = mentionsOtherCity(clean) ? "" : ", Bogotá";
+  return [...new Set([clean, `${noHash}${city}`, `${first}${city}`])].filter((q) => q.length >= 4);
+}
+
+async function nominatimSearch(q: string): Promise<LatLng | null> {
+  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=co&accept-language=es&q=${encodeURIComponent(q)}`;
+  const d = await getJson<{ lat: string; lon: string }[]>(url, { headers: UA });
+  return d[0] ? { lat: Number(d[0].lat), lng: Number(d[0].lon) } : null;
+}
+
+async function resolve(text: string, near: LatLng): Promise<ResolvedPlace> {
+  // 1. Photon y Nominatim (gratis), con variantes simplificadas de la dirección.
+  for (const q of queryVariants(text)) {
+    const hit = await withTimeout(searchPhoton(q, near).then((r) => r[0]?.coords ?? null), 5000).catch(() => null);
+    if (hit && inColombia(hit)) return { ...hit, precision: "exact" };
+  }
+  const nom = await withTimeout(nominatimSearch(queryVariants(text)[1] ?? text), 5000).catch(() => null);
+  if (nom && inColombia(nom)) return { ...nom, precision: "exact" };
+  // 2. Referencias locales: cuadrícula de calles y carreras de Bogotá, localidad o barrio.
+  const grid = mentionsOtherCity(text) ? null : bogotaGrid(text);
+  if (grid) return { ...grid, precision: "approx" };
+  const zone = zoneOf(text);
+  if (zone) return { ...zone, precision: "approx" };
+  // 3. Nunca en blanco: el centro de Bogotá.
+  return { ...BOGOTA_CENTER, precision: "city" };
+}
 
 /**
- * Ubica una dirección escrita (p. ej. "Carrera 80J # 12-30") con Photon, gratis y sin cobrar Google.
- * Null si no la encuentra. Se cachea por texto durante la sesión.
+ * Ubica una dirección escrita (p. ej. "Carrera 80J # 12-30"). Siempre devuelve un punto e indica su precisión.
+ * Se cachea por texto durante la sesión.
  */
-export function geocodeText(text: string, near: LatLng = BOGOTA): Promise<LatLng | null> {
+export function resolvePlace(text: string, near: LatLng = BOGOTA): Promise<ResolvedPlace> {
   const q = text.trim();
-  if (q.length < 4) return Promise.resolve(null);
   let p = geoCache.get(q);
   if (!p) {
-    p = searchPhoton(q, near).then((r) => r[0]?.coords ?? null).catch(() => null);
+    p = resolve(q, near);
     geoCache.set(q, p);
   }
   return p;
+}
+
+/** Compatibilidad: solo coordenadas. */
+export const geocodeText = (text: string, near: LatLng = BOGOTA): Promise<LatLng | null> => resolvePlace(text, near).then(({ lat, lng }) => ({ lat, lng }));
+
+/** Rechaza si la promesa tarda más de `ms`. */
+export function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((ok, ko) => {
+    const t = setTimeout(() => ko(new Error("timeout")), ms);
+    p.then((v) => { clearTimeout(t); ok(v); }, (e) => { clearTimeout(t); ko(e); });
+  });
 }
 
 // ───────────────────────────────────────────── APIs de Google no activadas
@@ -148,8 +196,8 @@ export async function fetchRoute(from: LatLng, to: LatLng): Promise<LatLng[]> {
   const straight = [from, to];
   if (GOOGLE_KEY && !googleOff.directions) {
     try {
-      const d = await getJson<{ status?: string; routes?: { overview_polyline?: { points: string } }[] }>(
-        `https://maps.googleapis.com/maps/api/directions/json?origin=${from.lat},${from.lng}&destination=${to.lat},${to.lng}&mode=driving&key=${GOOGLE_KEY}`);
+      const d = await withTimeout(getJson<{ status?: string; routes?: { overview_polyline?: { points: string } }[] }>(
+        `https://maps.googleapis.com/maps/api/directions/json?origin=${from.lat},${from.lng}&destination=${to.lat},${to.lng}&mode=driving&key=${GOOGLE_KEY}`), 6000);
       const pts = d.routes?.[0]?.overview_polyline?.points;
       if (d.status === "OK" && pts) return decodePolyline(pts);
       if (d.status && DENIED.has(d.status)) googleOff.directions = true;
@@ -158,8 +206,8 @@ export async function fetchRoute(from: LatLng, to: LatLng): Promise<LatLng[]> {
     }
   }
   try {
-    const d = await getJson<{ routes?: { geometry: { coordinates: [number, number][] } }[] }>(
-      `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`, { headers: UA });
+    const d = await withTimeout(getJson<{ routes?: { geometry: { coordinates: [number, number][] } }[] }>(
+      `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`, { headers: UA }), 8000);
     const coords = d.routes?.[0]?.geometry.coordinates;
     if (coords?.length) return coords.map(([lng, lat]) => ({ lat, lng }));
   } catch { /* línea recta */ }

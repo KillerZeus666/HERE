@@ -291,12 +291,25 @@ export async function startTrip(t: Omit<Trip, "id" | "startedAt" | "alert">): Pr
   };
   let res = await supabase.from("trips").insert({ ...base, ...coords }).select("*").single<TripRow>();
   // PGRST204: la base aún no tiene las columnas (falta la migración 20261210000001_trip_geo). El viaje se inicia igual.
-  if (res.error?.code === "PGRST204") res = await supabase.from("trips").insert(base).select("*").single<TripRow>();
+  if (res.error?.code === "PGRST204") {
+    if (__DEV__) console.warn("[HERE] La tabla trips no tiene origin_lat/dest_lat: corre supabase/migrations/20261210000001_trip_geo.sql. Las acompañantes no verán la ruta exacta.");
+    res = await supabase.from("trips").insert(base).select("*").single<TripRow>();
+  }
   const row = ok(res);
   if (!row) throw new Error("No pudimos iniciar el viaje.");
   // Aunque la base no las guarde todavía, el mapa propio usa las coordenadas elegidas.
   const trip = toTrip(row);
   return { ...trip, fromCoords: trip.fromCoords ?? t.fromCoords, toCoords: trip.toCoords ?? t.toCoords };
+}
+
+/** Guarda coordenadas resueltas en un viaje que no las tenía (solo la dueña puede: RLS). Ignora si faltan columnas. */
+export async function saveTripCoords(tripId: string, c: { from?: { lat: number; lng: number }; to?: { lat: number; lng: number } }) {
+  const m: Record<string, number> = {};
+  if (c.from) { m.origin_lat = c.from.lat; m.origin_lng = c.from.lng; }
+  if (c.to) { m.dest_lat = c.to.lat; m.dest_lng = c.to.lng; }
+  if (!Object.keys(m).length) return;
+  const { error } = await supabase.from("trips").update(m).eq("id", tripId);
+  if (error && error.code !== "PGRST204") throw error;
 }
 
 /** Viaje de otra usuaria (para acompañarla). Null si no existe o no lo puedes ver. */

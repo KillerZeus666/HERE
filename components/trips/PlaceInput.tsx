@@ -12,10 +12,12 @@ interface Props {
   placeholder?: string;
   value: Place | null;
   onChange: (p: Place | null) => void;
+  /** Texto escrito (aunque no se elija una sugerencia): el formulario lo ubica al guardar. */
+  onTextChange?: (text: string) => void;
 }
 
 /** Dirección con autocompletado (Bogotá/Colombia) y opción de fijarla con un pin en el mapa. */
-export function PlaceInput({ label, placeholder, value, onChange }: Props) {
+export function PlaceInput({ label, placeholder, value, onChange, onTextChange }: Props) {
   const [text, setText] = useState(value?.label ?? "");
   const [items, setItems] = useState<Suggestion[]>([]);
   const [loading, setLoading] = useState(false);
@@ -41,7 +43,7 @@ export function PlaceInput({ label, placeholder, value, onChange }: Props) {
   }, [text, value]);
 
   const type = (v: string) => {
-    setText(v); setError("");
+    setText(v); setError(""); onTextChange?.(v);
     if (value) onChange(null); // al volver a escribir, la selección anterior deja de valer
   };
 
@@ -50,13 +52,13 @@ export function PlaceInput({ label, placeholder, value, onChange }: Props) {
     try {
       const p = await placeDetails(s, token.current);
       token.current = newSessionToken();
-      setText(p.label); onChange(p);
+      setText(p.label); onTextChange?.(p.label); onChange(p);
     } catch {
       setError("No pudimos ubicar ese lugar. Elige otro o fíjalo en el mapa.");
     } finally { setLoading(false); }
   };
 
-  const pinned = (p: Place) => { setPicking(false); setItems([]); setError(""); setText(p.label); onChange(p); };
+  const pinned = (p: Place) => { setPicking(false); setItems([]); setError(""); setText(p.label); onTextChange?.(p.label); onChange(p); };
 
   return (
     <View>
