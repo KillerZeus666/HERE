@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import { Text, View } from "react-native";
 import { router } from "expo-router";
-import { DriverCard, PlateSearch } from "@/components/drivers";
-import { Chip, Screen, ScreenHeader } from "@/components/ui";
+import { DriverCard, DriversHero, PlateSearch } from "@/components/drivers";
+import { Chip, Screen } from "@/components/ui";
 import { rating } from "@/lib/rating";
 import { useApp } from "@/lib/store";
 
@@ -20,9 +20,14 @@ export default function Drivers() {
       .filter((d) => f === "all" || (f === "safe" ? d.alerts < 3 && rating(d) >= 4.5 : f === "alert" ? d.alerts >= 3 : d.type === "moto"))
       .sort((a, b) => b.alerts - a.alerts || a.lastMin - b.lastMin);
   }, [drivers, q, f]);
+  // Conteos reales para el resumen del hero; "con alertas" usa el mismo criterio que el filtro.
+  const stats = useMemo(() => ({
+    opinions: drivers.reduce((n, d) => n + d.dist.reduce((a, b) => a + b, 0), 0),
+    withAlerts: drivers.filter((d) => d.alerts >= 3).length,
+  }), [drivers]);
   return (
-    <Screen keyboardShouldPersistTaps="handled">
-      <ScreenHeader title="Conductores" subtitle="Consulta una placa antes de subirte." />
+    <Screen keyboardShouldPersistTaps="handled" edges={[]}>
+      <DriversHero drivers={drivers.length} opinions={stats.opinions} withAlerts={stats.withAlerts} />
       <View className="px-5"><PlateSearch value={q} onChange={setQ} /></View>
       <View className="flex-row gap-2 px-5 py-4">
         {([["all", "Todos"], ["safe", "Recomendados"], ["alert", "Con alertas"], ["moto", "Motos"]] as [Filter, string][]).map(([k, l]) => <Chip key={k} label={l} active={f === k} onPress={() => setF(k)} />)}
