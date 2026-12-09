@@ -35,7 +35,7 @@ export default function Profile() {
       <View className="px-5">
         {contacts.map((c) => (
           <Card key={c.id} accessibilityLabel={`${c.name}, ${c.rel}${c.role === "main" ? ", contacto principal" : ""}. Ver ajustes`} className="mb-2.5 flex-row items-center gap-3" onPress={() => router.push(`/contact/${c.id}`)}>
-            <Avatar name={c.name} size={44} />
+            <Avatar name={c.name} uri={c.avatarUrl ?? c.hereAvatarUrl} size={44} verified={c.hereVerified} />
             <View className="flex-1">
               <Text className="font-sansBold text-[16px] text-ink dark:text-night-text">{c.name}</Text>
               <Text className="font-sans text-[13px] text-ink2 dark:text-night-text2">{c.rel} · {c.autoNotify ? "Recibe tus viajes" : "Solo alertas manuales"}</Text>

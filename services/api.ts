@@ -5,7 +5,7 @@
 import { rawOf } from "@/lib/plates";
 import { supabase } from "@/lib/supabase";
 import { ago, clock, minutesSince, monthYear, responseTime, reviewDate } from "@/lib/time";
-import type { Activity, AppNotification, Contact, CountryCode, Driver, NetworkTrip, PlatformName, Position, Review, Trip, TripCompanion, UserProfile, VehicleType, Visibility } from "@/lib/types";
+import type { Activity, AppNotification, Contact, ContactEvent, CountryCode, Driver, NetworkTrip, PlatformName, Position, Review, Trip, TripCompanion, UserProfile, VehicleType, Visibility } from "@/lib/types";
 
 const ok = <T,>({ data, error }: { data: T; error: unknown }): T => {
   if (error) throw error;
@@ -28,7 +28,7 @@ interface NetTripRow {
   status: "route" | "ok" | "alert"; started_at: string; ended_at: string | null; driver_rating: number | string | null; eta_total_min: number | null;
   watchers: number; is_watching: boolean; watcher_faces: { name: string; avatar: string | null }[] | null;
 }
-interface ContactRow { id: string; name: string; relation: string; phone: string; contact_user_id: string | null; role: Contact["role"]; auto_notify: boolean; checkin: boolean; night_only: boolean; battery: boolean; keyword: string; trips_count: number; alerts_count: number; avg_response_secs: number | null }
+interface ContactRow { id: string; name: string; relation: string; phone: string; contact_user_id: string | null; role: Contact["role"]; auto_notify: boolean; checkin: boolean; night_only: boolean; battery: boolean; keyword: string; trips_count: number; alerts_count: number; avg_response_secs: number | null; avatar_url?: string | null; contact_avatar_url?: string | null; contact_verified?: boolean | null }
 
 // ───────────────────────────────────────────── mapeos al modelo de la UI
 const toProfile = (p: ProfileRow): UserProfile => ({
@@ -60,6 +60,7 @@ const toContact = (c: ContactRow): Contact => ({
   id: c.id, name: c.name, rel: c.relation, phone: c.phone, isHereUser: !!c.contact_user_id, userId: c.contact_user_id ?? undefined, autoNotify: c.auto_notify,
   role: c.role, checkin: c.checkin, nightOnly: c.night_only, battery: c.battery, keyword: c.keyword,
   trips: c.trips_count, alerts: c.alerts_count, responds: responseTime(c.avg_response_secs),
+  avatarUrl: c.avatar_url ?? undefined, hereAvatarUrl: c.contact_avatar_url ?? undefined, hereVerified: !!c.contact_verified,
 });
 
 const contactPatch = (p: Partial<Contact>) => {
@@ -73,6 +74,7 @@ const contactPatch = (p: Partial<Contact>) => {
   if (p.nightOnly !== undefined) m.night_only = p.nightOnly;
   if (p.battery !== undefined) m.battery = p.battery;
   if (p.keyword !== undefined) m.keyword = p.keyword;
+  if (p.avatarUrl !== undefined) m.avatar_url = p.avatarUrl || null;
   return m;
 };
 
@@ -123,7 +125,8 @@ export async function saveAvatar(userId: string, avatarUrl: string) {
   await updateProfile(userId, { avatarUrl });
   try {
     const files = ok(await supabase.storage.from("avatars").list(userId, { limit: 100 })) ?? [];
-    const stale = files.map((f) => `${userId}/${f.name}`).filter((path) => !avatarUrl.endsWith(path));
+    // Solo las fotos propias anteriores: las de los contactos (contact-…) viven en la misma carpeta.
+    const stale = files.filter((f) => f.name.startsWith("avatar-")).map((f) => `${userId}/${f.name}`).filter((path) => !avatarUrl.endsWith(path));
     if (stale.length) await supabase.storage.from("avatars").remove(stale);
   } catch { /* limpiar es opcional */ }
 }
@@ -408,6 +411,37 @@ export async function addContact(c: Pick<Contact, "name" | "rel" | "phone">): Pr
 export async function updateContact(id: string, p: Partial<Contact>) {
   const m = contactPatch(p);
   if (Object.keys(m).length) ok(await supabase.from("trusted_contacts").update(m).eq("id", id));
+}
+
+/** Sube la foto elegida para un contacto a avatars/{owner}/contact-{id}-… y devuelve su URL pública. */
+export async function uploadContactPhoto(ownerId: string, contactId: string, base64: string, mime = "image/jpeg") {
+  const type = AVATAR_EXT[mime] ? mime : "image/jpeg";
+  const path = `${ownerId}/contact-${contactId}-${Date.now()}.${AVATAR_EXT[type]}`;
+  ok(await supabase.storage.from("avatars").upload(path, base64ToBytes(base64), { contentType: type, upsert: true }));
+  return supabase.storage.from("avatars").getPublicUrl(path).data.publicUrl;
+}
+
+/** Borra las fotos anteriores del contacto (deja la actual). Opcional: si falla no pasa nada. */
+export async function cleanContactPhotos(ownerId: string, contactId: string, keepUrl?: string) {
+  try {
+    const files = ok(await supabase.storage.from("avatars").list(ownerId, { limit: 100, search: `contact-${contactId}-` })) ?? [];
+    const stale = files.filter((f) => f.name.startsWith(`contact-${contactId}-`)).map((f) => `${ownerId}/${f.name}`).filter((p) => !keepUrl?.endsWith(p));
+    if (stale.length) await supabase.storage.from("avatars").remove(stale);
+  } catch { /* limpiar es opcional */ }
+}
+
+/** Historial juntas con un contacto (RPC contact_history). Vacío si falta la migración. */
+export async function fetchContactHistory(contactId: string): Promise<ContactEvent[]> {
+  const { data, error } = await supabase.rpc("contact_history", { p_contact: contactId, p_limit: 20 });
+  if (error) {
+    if ((error as { code?: string }).code === "PGRST202") {
+      if (__DEV__) console.warn("[HERE] Falta public.contact_history: corre supabase/migrations/20261217000001_contact_detail.sql.");
+      return [];
+    }
+    throw error;
+  }
+  return ((data ?? []) as { id: string; kind: ContactEvent["kind"]; at: string; trip_id: string | null; origin: string | null; destination: string | null }[])
+    .map((r) => ({ id: r.id, kind: r.kind, at: Date.parse(r.at), tripId: r.trip_id ?? undefined, from: r.origin ?? undefined, to: r.destination ?? undefined }));
 }
 
 export async function removeContact(id: string) {

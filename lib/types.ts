@@ -147,6 +147,22 @@ export interface Contact {
   trips: number;
   alerts: number;
   responds: string;
+  /** Foto o avatar ilustrado que la dueña le eligió a este contacto. */
+  avatarUrl?: string;
+  /** Foto de su cuenta HERE enlazada, si la tiene. */
+  hereAvatarUrl?: string;
+  /** Su cuenta HERE está verificada. */
+  hereVerified?: boolean;
+}
+
+/** Evento del historial juntas con un contacto. */
+export interface ContactEvent {
+  id: string;
+  kind: "start" | "arrival" | "alert" | "watch";
+  at: number;
+  tripId?: string;
+  from?: string;
+  to?: string;
 }
 
 export interface Trip {

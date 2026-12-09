@@ -63,20 +63,34 @@ function Thumb({ spec, selected, onPress, label, size = 52 }: { spec: AvatarSpec
   );
 }
 
+type Saved = { kind: "photo"; base64: string; mime?: string } | { kind: "preset"; code: string };
+
+/** Para editar la foto de otra persona (un contacto del círculo) en lugar de la propia. */
+export interface AvatarTarget {
+  name: string;
+  current?: string;
+  caption?: string;
+  onSave: (a: Saved) => Promise<void>;
+  /** Si existe, muestra "Quitar foto" cuando ya tiene una. */
+  onRemove?: () => Promise<void>;
+}
+
 /**
  * Editar foto o avatar: tomar foto, elegir de la galería (recorte 1:1) o crear un avatar ilustrado.
- * Al guardar se persiste en Supabase (bucket "avatars" + profiles.avatar_url).
+ * Al guardar se persiste en Supabase (bucket "avatars" + profiles.avatar_url, o el contacto si hay `target`).
  */
-export function AvatarEditorSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export function AvatarEditorSheet({ visible, onClose, target }: { visible: boolean; onClose: () => void; target?: AvatarTarget }) {
   const { user, setAvatar } = useApp();
+  const current = target ? target.current : user.avatarUrl;
+  const who = target ? target.name : user.name;
   const [draft, setDraft] = useState<Draft>(null);
   const [saving, setSaving] = useState(false);
 
   // Al abrir: si ya usa un avatar ilustrado, el personalizador arranca desde él.
   useEffect(() => {
     if (!visible) return;
-    setDraft(isAvatarCode(user.avatarUrl) ? { kind: "preset", spec: decodeAvatar(user.avatarUrl) } : null);
-  }, [visible, user.avatarUrl]);
+    setDraft(isAvatarCode(current) ? { kind: "preset", spec: decodeAvatar(current) } : null);
+  }, [visible, current]);
 
   const spec = draft?.kind === "preset" ? draft.spec : null;
   const edit = (p: Partial<AvatarSpec>) => setDraft({ kind: "preset", spec: { ...(spec ?? PRESETS[0]), ...p } });
@@ -86,7 +100,7 @@ export function AvatarEditorSheet({ visible, onClose }: { visible: boolean; onCl
     if (!perm.granted) {
       Alert.alert(
         source === "camera" ? "Necesitamos tu cámara" : "Necesitamos tus fotos",
-        "Actívalo en los ajustes del teléfono para cambiar tu foto de perfil.",
+        target ? "Actívalo en los ajustes del teléfono para elegir la foto." : "Actívalo en los ajustes del teléfono para cambiar tu foto de perfil.",
         perm.canAskAgain ? [{ text: "Entendido" }] : [{ text: "Cancelar", style: "cancel" }, { text: "Abrir ajustes", onPress: () => { void Linking.openSettings(); } }],
       );
       return;
@@ -94,7 +108,7 @@ export function AvatarEditorSheet({ visible, onClose }: { visible: boolean; onCl
     // Sin base64 aquí: la foto original puede pesar varios MB; se codifica ya reducida.
     const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], allowsEditing: true, aspect: [1, 1], quality: 0.7 };
     const res = source === "camera"
-      ? await ImagePicker.launchCameraAsync({ ...opts, cameraType: ImagePicker.CameraType.front })
+      ? await ImagePicker.launchCameraAsync({ ...opts, cameraType: target ? ImagePicker.CameraType.back : ImagePicker.CameraType.front })
       : await ImagePicker.launchImageLibraryAsync(opts);
     const a = res.canceled ? null : res.assets[0];
     if (!a) return;
@@ -111,10 +125,11 @@ export function AvatarEditorSheet({ visible, onClose }: { visible: boolean; onCl
     if (!draft) return;
     setSaving(true);
     try {
-      await setAvatar(draft.kind === "photo" ? { kind: "photo", base64: draft.base64, mime: draft.mime } : { kind: "preset", code: encodeAvatar(draft.spec) });
+      const a: Saved = draft.kind === "photo" ? { kind: "photo", base64: draft.base64, mime: draft.mime } : { kind: "preset", code: encodeAvatar(draft.spec) };
+      await (target ? target.onSave(a) : setAvatar(a));
       onClose();
     } catch (e) {
-      Alert.alert("No pudimos guardar tu foto", e instanceof Error ? e.message : "Revisa tu conexión e intenta de nuevo.");
+      Alert.alert(target ? "No pudimos guardar la foto" : "No pudimos guardar tu foto", e instanceof Error ? e.message : "Revisa tu conexión e intenta de nuevo.");
     } finally {
       setSaving(false);
     }
@@ -123,9 +138,9 @@ export function AvatarEditorSheet({ visible, onClose }: { visible: boolean; onCl
   const preview = draft?.kind === "photo"
     ? <Image source={{ uri: draft.uri }} style={{ width: 112, height: 112 }} />
     : spec ? <IllustratedAvatar spec={spec} size={112} />
-    : isAvatarCode(user.avatarUrl) ? <IllustratedAvatar code={user.avatarUrl} size={112} />
-    : user.avatarUrl ? <Image source={{ uri: user.avatarUrl }} style={{ width: 112, height: 112 }} />
-    : <Text className="font-display text-[44px] text-ink">{(user.name || "?")[0]}</Text>;
+    : isAvatarCode(current) ? <IllustratedAvatar code={current} size={112} />
+    : current ? <Image source={{ uri: current }} style={{ width: 112, height: 112 }} />
+    : <Text className="font-display text-[44px] text-ink">{(who || "?")[0]}</Text>;
 
   return (
     <Sheet
@@ -136,7 +151,12 @@ export function AvatarEditorSheet({ visible, onClose }: { visible: boolean; onCl
     >
       <View className="items-center pt-2">
         <View className="h-[120px] w-[120px] items-center justify-center overflow-hidden rounded-full border-4 border-pink100 bg-pink100">{preview}</View>
-        <Text className="mt-2 text-center font-sans text-[13px] text-ink2 dark:text-night-text2">Se verá en tu perfil, en tus viajes y cuando acompañes a otras.</Text>
+        <Text className="mt-2 text-center font-sans text-[13px] text-ink2 dark:text-night-text2">{target ? target.caption ?? "Solo tú la ves." : "Se verá en tu perfil, en tus viajes y cuando acompañes a otras."}</Text>
+        {target?.onRemove && target.current ? (
+          <Pressable accessibilityRole="button" onPress={() => { void target.onRemove?.().then(onClose).catch(() => Alert.alert("No pudimos quitar la foto", "Intenta de nuevo.")); }} hitSlop={6} className="mt-1 active:opacity-60">
+            <Text className="font-sansSemi text-[13px] text-badInk">Quitar foto</Text>
+          </Pressable>
+        ) : null}
       </View>
 
       <View className="mt-4 flex-row gap-3">
@@ -149,7 +169,7 @@ export function AvatarEditorSheet({ visible, onClose }: { visible: boolean; onCl
       </View>
 
       <View className="mt-6 flex-row items-center justify-between">
-        <Text className="font-display text-[17px] text-ink dark:text-night-text">O crea tu avatar</Text>
+        <Text className="font-display text-[17px] text-ink dark:text-night-text">{target ? "O elígele un avatar" : "O crea tu avatar"}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Avatar al azar" onPress={() => setDraft({ kind: "preset", spec: randomAvatar() })} className="flex-row items-center gap-1 rounded-full bg-pink100 px-3 py-1.5 active:opacity-80">
           <Shuffle size={14} color={colors.brandInk} /><Text className="font-sansBold text-[12px] text-brandInk">Sorpréndeme</Text>
         </Pressable>

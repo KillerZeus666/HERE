@@ -129,7 +129,8 @@ export function ShareTripForm({ country, onSubmit }: { country: CountryCode; onS
 /** Tarjeta de coincidencia: nombre registrado, vehículo y estado en HERE, con "Usar este nombre". */
 function DriverMatch({ driver, current, autoFilled, onUse }: { driver: Driver; current: string; autoFilled: boolean; onUse: (name: string) => void }) {
   const name = driver.name !== "Sin nombre" ? driver.name.trim() : "";
-  const vehicle = driver.vehicle?.replace(/^[\s·]+|[\s·]+$/g, "") ?? "";
+  // "Vehículo sin registrar" / "Moto sin registrar" vienen de la base cuando no hay modelo: no se muestran.
+  const vehicle = /sin registrar/i.test(driver.vehicle ?? "") ? "" : driver.vehicle?.replace(/^[\s·]+|[\s·]+$/g, "") ?? "";
   const total = totalReviews(driver);
   const state = driver.alerts > 0 ? "bad" : total > 0 && rating(driver) >= 4 ? "ok" : "new";
   const using = !!name && current.trim() === name;
