@@ -1,4 +1,4 @@
-import { forwardRef, useState } from "react";
+import { forwardRef, useState, type ComponentRef } from "react";
 import { Text, TextInput, View, type TextInputProps } from "react-native";
 import { colors } from "@/lib/theme";
 
@@ -12,7 +12,7 @@ interface Props extends TextInputProps {
   inputClassName?: string;
 }
 
-export const Input = forwardRef<TextInput, Props>(function Input({ label, hint, error, valid, left, right, inputClassName = "", ...rest }, ref) {
+export const Input = forwardRef<ComponentRef<typeof TextInput>, Props>(function Input({ label, hint, error, valid, left, right, inputClassName = "", ...rest }, ref) {
   const [focus, setFocus] = useState(false);
   const border = error ? "border-bad" : valid ? "border-ok" : focus ? "border-brand" : "border-line dark:border-night-line";
   return (
