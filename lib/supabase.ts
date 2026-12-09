@@ -1,8 +1,81 @@
 import "react-native-url-polyfill/auto";
+import { AppState, Platform } from "react-native";
+import * as SecureStore from "expo-secure-store";
 import { createClient } from "@supabase/supabase-js";
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+if (!url || !anonKey) throw new Error("Faltan EXPO_PUBLIC_SUPABASE_URL y EXPO_PUBLIC_SUPABASE_ANON_KEY en .env");
 
-/** null mientras no haya credenciales: los servicios usan los datos de prueba. */
-export const supabase = url && anonKey ? createClient(url, anonKey) : null;
+/**
+ * Sesión guardada en el llavero cifrado (Keychain / Keystore) con expo-secure-store.
+ * SecureStore admite ~2 KB por valor y la sesión pesa más, así que se parte en trozos.
+ */
+const CHUNK = 1800;
+const safeKey = (k: string) => k.replace(/[^A-Za-z0-9._-]/g, "_");
+
+const secureStorage = {
+  async getItem(key: string) {
+    const k = safeKey(key);
+    const n = Number(await SecureStore.getItemAsync(`${k}.n`));
+    if (!n) return null;
+    let out = "";
+    for (let i = 0; i < n; i++) {
+      const part = await SecureStore.getItemAsync(`${k}.${i}`);
+      if (part == null) return null;
+      out += part;
+    }
+    return out;
+  },
+  async setItem(key: string, value: string) {
+    const k = safeKey(key);
+    const old = Number(await SecureStore.getItemAsync(`${k}.n`)) || 0;
+    const n = Math.ceil(value.length / CHUNK);
+    for (let i = 0; i < n; i++) await SecureStore.setItemAsync(`${k}.${i}`, value.slice(i * CHUNK, (i + 1) * CHUNK));
+    for (let i = n; i < old; i++) await SecureStore.deleteItemAsync(`${k}.${i}`);
+    await SecureStore.setItemAsync(`${k}.n`, String(n));
+  },
+  async removeItem(key: string) {
+    const k = safeKey(key);
+    const n = Number(await SecureStore.getItemAsync(`${k}.n`)) || 0;
+    for (let i = 0; i < n; i++) await SecureStore.deleteItemAsync(`${k}.${i}`);
+    await SecureStore.deleteItemAsync(`${k}.n`);
+  },
+};
+
+const webStorage = {
+  getItem: async (k: string) => (typeof localStorage === "undefined" ? null : localStorage.getItem(k)),
+  setItem: async (k: string, v: string) => { if (typeof localStorage !== "undefined") localStorage.setItem(k, v); },
+  removeItem: async (k: string) => { if (typeof localStorage !== "undefined") localStorage.removeItem(k); },
+};
+
+export const supabase = createClient(url, anonKey, {
+  auth: {
+    storage: Platform.OS === "web" ? webStorage : secureStorage,
+    autoRefreshToken: true,
+    persistSession: true,
+    detectSessionInUrl: false,
+  },
+});
+
+// Renueva el token solo con la app en primer plano.
+if (Platform.OS !== "web") {
+  AppState.addEventListener("change", (s) => {
+    if (s === "active") supabase.auth.startAutoRefresh();
+    else supabase.auth.stopAutoRefresh();
+  });
+}
+
+/** Entra con el enlace del correo (here://auth-callback#access_token=…&refresh_token=…). */
+export async function sessionFromUrl(link: string) {
+  const frag = link.split("#")[1] ?? link.split("?")[1] ?? "";
+  const p = new URLSearchParams(frag);
+  const err = p.get("error_description");
+  if (err) throw new Error(err.replace(/\+/g, " "));
+  const access_token = p.get("access_token");
+  const refresh_token = p.get("refresh_token");
+  if (!access_token || !refresh_token) return false;
+  const { error } = await supabase.auth.setSession({ access_token, refresh_token });
+  if (error) throw error;
+  return true;
+}

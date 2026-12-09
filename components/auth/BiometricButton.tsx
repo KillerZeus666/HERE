@@ -14,7 +14,10 @@ export function BiometricButton({ onSuccess, title = "Entrar con mi rostro o hue
     try {
       const has = await LocalAuthentication.hasHardwareAsync();
       const enrolled = await LocalAuthentication.isEnrolledAsync();
-      if (!has || !enrolled) { success(); onSuccess(); return; } // simulador / web: continuar en modo desarrollo
+      if (!has || !enrolled) {
+        if (__DEV__) { success(); onSuccess(); return; } // simulador / web: solo en desarrollo
+        warning(); setError("Activa Face ID o tu huella en los ajustes del celular para usar HERE."); return;
+      }
       const res = await LocalAuthentication.authenticateAsync({ promptMessage: reason, cancelLabel: "Cancelar", disableDeviceFallback: true });
       if (res.success) { success(); onSuccess(); } else { warning(); setError("No pudimos reconocerte. Intenta de nuevo."); }
     } finally { setLoading(false); }

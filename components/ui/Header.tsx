@@ -11,13 +11,13 @@ export function BackButton({ onPress }: { onPress?: () => void }) {
   );
 }
 
-interface Props { title: string; subtitle?: string; back?: boolean; right?: React.ReactNode }
+interface Props { title: string; subtitle?: string; back?: boolean; onBack?: () => void; right?: React.ReactNode }
 
-export function ScreenHeader({ title, subtitle, back, right }: Props) {
+export function ScreenHeader({ title, subtitle, back, onBack, right }: Props) {
   return (
     <View className="px-5 pb-2 pt-2">
       <View className="flex-row items-center justify-between">
-        {back ? <BackButton /> : <View />}
+        {back ? <BackButton onPress={onBack} /> : <View />}
         {right}
       </View>
       <Text className="mt-3 font-display text-[26px] text-ink dark:text-night-text">{title}</Text>

@@ -41,7 +41,7 @@ export default function TripScreen() {
       <ArrivalConfirm visible={arrive} plate={trip.plate} onClose={() => setArrive(false)} onDone={(stars) => {
         setArrive(false);
         const t = endTrip();
-        if (t) addReview({ plate: t.plate, type: stars >= 3 ? "rec" : "rep", author: user.name.split(" ")[0], anon: false, stars, text: "Llegué bien.", tags: [] });
+        if (t) addReview({ plate: t.plate, driverId: t.driverId, tripId: t.id, type: stars >= 3 ? "rec" : "rep", author: user.name.split(" ")[0], anon: false, stars, text: "Llegué bien.", tags: [] }).catch(() => {});
         router.replace("/(tabs)");
       }} />
       <Sheet visible={cancel} title="Apagar alerta" onClose={() => setCancel(false)}>

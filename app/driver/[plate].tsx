@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Alert, Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { MessageSquarePlus } from "lucide-react-native";
 import { ReviewForm, ReviewList, VehicleArt } from "@/components/drivers";
@@ -10,11 +10,13 @@ import { useApp } from "@/lib/store";
 /** Detalle del conductor: resumen, etiquetas, testimonios y formulario. */
 export default function DriverDetail() {
   const { plate } = useLocalSearchParams<{ plate: string }>();
-  const { drivers, reviews, addReview, user } = useApp();
+  const { drivers, reviews, addReview, loadReviews, user } = useApp();
   const [open, setOpen] = useState(false);
   const d = drivers.find((x) => x.plate === plate);
+  const driverId = d?.id;
+  useEffect(() => { if (driverId) loadReviews(driverId).catch(() => {}); }, [driverId, loadReviews]);
   if (!d) return <Screen><View className="p-5"><BackButton /><Text className="mt-6 font-sans text-ink2">No encontramos la placa {plate}.</Text></View></Screen>;
-  const list = reviews.filter((r) => r.plate === d.plate);
+  const list = reviews.filter((r) => r.driverId === d.id);
   const flagged = d.alerts >= 3;
   return (
     <Screen>
@@ -38,7 +40,9 @@ export default function DriverDetail() {
         <Button title="Escribir testimonio" icon={MessageSquarePlus} onPress={() => setOpen(true)} />
       </View>
       <Sheet visible={open} title={`Testimonio · ${d.plate}`} onClose={() => setOpen(false)}>
-        <ReviewForm plate={d.plate} author={user.name.split(" ")[0] + " " + user.name.split(" ")[1]?.[0] + "."} onSubmit={(r) => { addReview(r); setOpen(false); }} />
+        <ReviewForm plate={d.plate} author={user.name.split(" ")[0] + " " + user.name.split(" ")[1]?.[0] + "."} onSubmit={(r) => {
+          addReview({ ...r, driverId: d.id }).then(() => setOpen(false)).catch((e) => Alert.alert("No pudimos publicar", e?.message ?? "Intenta de nuevo."));
+        }} />
       </Sheet>
     </Screen>
   );

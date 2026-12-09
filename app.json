@@ -14,9 +14,40 @@
         "NSFaceIDUsageDescription": "HERE usa Face ID para que solo tú puedas entrar y apagar una alerta."
       }
     },
-    "android": { "package": "co.here.app" },
-    "web": { "bundler": "metro" },
-    "plugins": ["expo-router", "expo-font", "expo-local-authentication"],
-    "experiments": { "typedRoutes": true }
+    "android": {
+      "package": "co.here.app"
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "HERE usa Face ID para que solo tú puedas entrar y apagar una alerta."
+        }
+      ],
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "HERE usa la cámara para fotografiar tu documento y tu rostro y verificar tu identidad.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "HERE comparte tu ubicación con tu círculo solo mientras tienes un viaje activo."
+        }
+      ],
+      "expo-asset"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
   }
 }

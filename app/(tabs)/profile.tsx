@@ -19,10 +19,10 @@ export default function Profile() {
   return (
     <Screen>
       <View className="mx-5 mt-2 items-center rounded-sheet bg-brand px-5 pb-6 pt-8">
-        <Avatar name={user.name} uri={user.photoUri} size={88} verified />
+        <Avatar name={user.name} uri={user.photoUri} size={88} verified={user.verified} />
         <Text className="mt-3 font-display text-[24px] text-white">{user.name}</Text>
         <Text className="font-sans text-[14px] text-white/85">{COUNTRIES[user.country].dial} {user.phone}</Text>
-        <View className="mt-3"><VerifiedBadge /></View>
+        {user.verified ? <View className="mt-3"><VerifiedBadge /></View> : null}
       </View>
 
       <SectionTitle title="Mi círculo de confianza" right={<Text className="font-sans text-[13px] text-ink2">{contacts.length} personas</Text>} />
@@ -55,7 +55,7 @@ export default function Profile() {
               <Icon size={20} color={colors.ink2} /><Text className="flex-1 font-sansSemi text-[15px] text-ink dark:text-night-text">{l}</Text><ChevronRight size={18} color={colors.ink2} />
             </Pressable>
           ))}
-          <Pressable onPress={() => { signOut(); router.replace("/(auth)/welcome"); }} className="min-h-[56px] flex-row items-center gap-3 px-4">
+          <Pressable onPress={() => { void signOut().then(() => router.replace("/(auth)/welcome")); }} className="min-h-[56px] flex-row items-center gap-3 px-4">
             <LogOut size={20} color={colors.badInk} /><Text className="font-sansSemi text-[15px] text-badInk">Cerrar sesión</Text>
           </Pressable>
         </Card>
