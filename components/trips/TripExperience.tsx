@@ -13,7 +13,7 @@ export interface Experience { type: "rec" | "rep"; stars: number; tags: string[]
 
 interface Props {
   visible: boolean;
-  /** trip: al confirmar la llegada · driver: desde Ver conductor. Cambia la píldora y el texto de "Omitir". */
+  /** trip: al confirmar la llegada · driver: desde Ver conductor. Cambia la píldora y la etiqueta de la X. */
   source?: "trip" | "driver";
   plate: string;
   driverName: string;
@@ -21,10 +21,8 @@ interface Props {
   country: CountryCode;
   /** Nombre corto con el que se publica ("Sara M."). */
   author: string;
-  /** La X: cierra sin publicar (en el viaje, sin terminarlo). */
+  /** La X: cierra sin publicar. Al cerrar un viaje, quien la abre termina el viaje y vuelve al Inicio. */
   onClose: () => void;
-  /** "Omitir por ahora": en el viaje lo termina sin reseña y vuelve al Inicio. Sin valor: igual que cerrar. */
-  onSkip?: () => void;
   /** Guarda la reseña. Si lanza error, la vista sigue abierta para reintentar. */
   onPublish: (e: Experience) => Promise<void>;
 }
@@ -52,7 +50,7 @@ export function reviewText(type: "rec" | "rep", text: string, tags: string[]) {
 }
 
 /** Calificación y reseña del conductor: al cerrar un viaje o desde Ver conductor. */
-export function TripExperience({ visible, source = "trip", plate, driverName, platform, country, author, onClose, onSkip, onPublish }: Props) {
+export function TripExperience({ visible, source = "trip", plate, driverName, platform, country, author, onClose, onPublish }: Props) {
   const dark = useColorScheme().colorScheme === "dark";
   const [type, setType] = useState<"rec" | "rep">("rec");
   const [stars, setStars] = useState(5);
@@ -104,7 +102,7 @@ export function TripExperience({ visible, source = "trip", plate, driverName, pl
                 {fromTrip ? <Check size={14} color={dark ? "#A7F3D0" : "#065F46"} strokeWidth={3} /> : <Heart size={14} color={dark ? "#A7F3D0" : "#065F46"} strokeWidth={2.6} />}
                 <Text className="font-sansBold text-[13px] text-[#065F46] dark:text-[#A7F3D0]">{fromTrip ? "¡Llegaste bien!" : "Tu experiencia cuenta"}</Text>
               </View>
-              <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={fromTrip ? "Cerrar sin terminar el viaje" : "Cerrar"} hitSlop={8}
+              <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel={fromTrip ? "Cerrar y terminar el viaje sin reseña" : "Cerrar"} hitSlop={8}
                 className="h-10 w-10 items-center justify-center rounded-full bg-[#F3F4F6] active:opacity-70 dark:bg-night-card">
                 <X size={19} color={dark ? colors.night.text : "#374151"} />
               </Pressable>
@@ -210,16 +208,13 @@ export function TripExperience({ visible, source = "trip", plate, driverName, pl
           </ScrollView>
 
           {/* 6. Acciones */}
-          <SafeAreaView edges={["bottom"]} style={FOOTER} className="border-t border-[#F3F4F6] bg-white px-5 pt-3 dark:border-night-line dark:bg-night-card">
+          <SafeAreaView edges={["bottom"]} style={FOOTER} className="border-t border-[#F3F4F6] bg-white px-5 pb-3 pt-3 dark:border-night-line dark:bg-night-card">
             {error ? <Text className="mb-2 text-center font-sansSemi text-[13px] text-[#B91C1C]">{error}</Text> : null}
             <Pressable accessibilityRole="button" accessibilityState={{ disabled: blocked || busy, busy }} disabled={blocked || busy} onPress={() => { void publish(); }}
               style={{ borderRadius: 16, height: 52, backgroundColor: isReport ? "#DC2626" : PINK, opacity: blocked ? 0.45 : busy ? 0.75 : 1 }}
               className="flex-row items-center justify-center gap-2 active:opacity-85">
               {isReport ? <AlertTriangle size={18} color="#fff" strokeWidth={2.4} /> : <Sparkles size={18} color="#fff" strokeWidth={2.4} />}
               <Text className="font-sansBold text-[16px] text-white">{busy ? "Publicando…" : isReport ? "Enviar alerta" : "Publicar recomendación"}</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" onPress={onSkip ?? onClose} disabled={busy} hitSlop={6} className="items-center py-3 active:opacity-60">
-              <Text className="font-sansSemi text-[14px] text-[#6B7280] dark:text-night-text2">Omitir por ahora</Text>
             </Pressable>
           </SafeAreaView>
         </KeyboardAvoidingView>

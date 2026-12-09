@@ -420,7 +420,7 @@ export function TripDetail({ id, inTab }: Props) {
       {isMine ? (
         <>
           <TripExperience visible={arrive} source="trip" plate={trip.plate} driverName={trip.driverName} platform={trip.platform} country={user.country}
-            author={shortName(user.name)} onClose={() => setArrive(false)} onSkip={finish}
+            author={shortName(user.name)} onClose={finish /* la X termina el viaje sin reseña: no queda colgado como activo */}
             onPublish={async (e) => {
               // Primero la reseña: si falla, el viaje sigue abierto y la vista muestra el error.
               await app.addReview({ plate: trip.plate, driverId: trip.driverId, tripId: trip.id, type: e.type, stars: e.stars, text: e.text, tags: e.tags, anon: e.anon, platform: trip.platform, vehicleType: trip.vehicleType, driverName: trip.driverName, author: e.anon ? "" : shortName(user.name) });
