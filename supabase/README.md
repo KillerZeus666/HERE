@@ -13,6 +13,41 @@ Las migraciones de `migrations/` ya están aplicadas y registradas en el proyect
 | `trip_geo` | Coordenadas de origen/destino y `trip_positions` (posición en vivo solo para dueña, círculo y acompañantes) |
 | `avatars_trip_cards` | `profiles.avatar_url`, bucket público `avatars` (`{uid}/…`, escribe solo la dueña) y `network_trips` con avatar, calificación del conductor, duración estimada y caras de acompañantes |
 
+| `push_tokens` | Tabla `push_tokens` (RLS: cada usuaria ve y borra los suyos), RPC `register_push_token` y trigger que envía cada aviso nuevo de `notifications` a la Edge Function `send-push` con `pg_net`. **Pendiente de aplicar.** |
+
+## Notificaciones push
+
+Cada aviso que se crea en `notifications` (la bandeja de la app) se envía también como push a los
+teléfonos de su destinataria. Las destinatarias y los textos son los mismos de la bandeja. Hay una
+excepción: «inició un viaje» solo llega como push a quien tiene `auto_notify`, y si es `night_only`, solo de noche.
+El SOS sale con prioridad alta, en el canal «Alertas SOS» de Android (importancia máxima) y como
+*time-sensitive* en iOS.
+
+```
+trigger en notifications ──► pg_net ──► send-push ──► Expo Push API ──► FCM / APNs
+                                            └── borra los tokens con DeviceNotRegistered
+```
+
+**Puesta en marcha**
+
+1. App: `eas init` (agrega `extra.eas.projectId` a `app.json`) y `eas credentials` para subir la cuenta de
+   servicio de Firebase (FCM v1, Android) y la clave APNs (iOS). Los push solo llegan a builds nativos, no a Expo Go.
+2. Aplicar `migrations/20261219000001_push_tokens.sql`.
+3. Guardar dos secretos en Vault (SQL Editor). Sin ellos el trigger no envía nada y la bandeja sigue igual:
+   ```sql
+   select vault.create_secret('https://yffdbtsmujknvjcuvpod.supabase.co', 'project_url');
+   select vault.create_secret('<mismo valor que PUSH_WEBHOOK_SECRET>', 'push_webhook_secret');
+   ```
+4. Función:
+   ```bash
+   supabase secrets set PUSH_WEBHOOK_SECRET=<valor aleatorio, p. ej. openssl rand -hex 32>
+   # Opcional, si activas "Enhanced push security" en expo.dev: supabase secrets set EXPO_ACCESS_TOKEN=…
+   supabase functions deploy send-push --no-verify-jwt
+   ```
+
+**Diagnóstico:** las llamadas del trigger quedan en `net._http_response` (código y cuerpo de respuesta) y
+los errores de Expo en los logs de la función `send-push`.
+
 ## Aprobar a una usuaria (cédula + selfie)
 
 **Desde el SQL Editor** (reemplaza el correo):

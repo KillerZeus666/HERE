@@ -11,6 +11,9 @@
       "bundleIdentifier": "co.here.app",
       "infoPlist": {
         "NSFaceIDUsageDescription": "HERE usa Face ID para que solo tú puedas entrar y apagar una alerta."
+      },
+      "entitlements": {
+        "com.apple.developer.usernotifications.time-sensitive": true
       }
     },
     "android": {
@@ -44,6 +47,13 @@
         }
       ],
       "expo-asset",
+      [
+        "expo-notifications",
+        {
+          "color": "#E91E8C",
+          "defaultChannel": "default"
+        }
+      ],
       [
         "expo-image-picker",
         {

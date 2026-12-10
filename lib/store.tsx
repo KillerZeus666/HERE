@@ -4,6 +4,7 @@ import * as ExpoLinking from "expo-linking";
 import * as Location from "expo-location";
 import type { Session } from "@supabase/supabase-js";
 import { sessionFromUrl, supabase } from "./supabase";
+import { getPushToken, usePushNavigation } from "./push";
 import { COUNTRIES, rawOf } from "./plates";
 import { useNotifications } from "./notifications";
 import type { Activity, AppNotification, Contact, CountryCode, Driver, NetworkTrip, PlatformName, Position, Review, Trip, UserProfile, VehicleType } from "./types";
@@ -143,6 +144,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => { void supabase.removeChannel(ch); };
   }, [uid, refreshProfile]);
 
+  // ── push: el token de este teléfono se registra al entrar y se borra al cerrar sesión (signOut).
+  const pushToken = useRef<string | null>(null);
+  useEffect(() => {
+    if (!signedIn || !uid) return;
+    let cancelled = false;
+    getPushToken().then(async (t) => {
+      if (!t || cancelled) return;
+      await api.savePushToken(t.token, t.platform);
+      pushToken.current = t.token;
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [signedIn, uid]);
+  usePushNavigation(live);
+
   // ── datos de la red (solo usuarias verificadas y desbloqueadas)
   const loadNetwork = useCallback(async () => {
     const { trips, watching: w } = await api.fetchNetworkTrips();
@@ -230,6 +245,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async () => {
     // Primero el estado biométrico: sin sesión activa nunca se pide rostro/huella.
     setUnlocked(false); setTrip(null); setDrivers([]); setReviews([]); setActivity([]); setNetworkTrips([]); setContacts([]); setWatchingIds([]);
+    // Este teléfono deja de recibir push de la cuenta (se borra con la sesión todavía activa, por la RLS).
+    const token = pushToken.current;
+    pushToken.current = null;
+    if (token) await api.clearPushToken(token).catch(() => {});
     try {
       const { error } = await supabase.auth.signOut();
       if (error) throw error;

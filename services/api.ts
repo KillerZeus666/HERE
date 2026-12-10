@@ -88,6 +88,19 @@ export async function sendCode(email: string, opts: { createUser: boolean; redir
   if (error) throw error;
 }
 
+/** Registra el token de push de este teléfono para la usuaria actual (lo reasigna si era de otra cuenta). */
+export async function savePushToken(token: string, platform: "ios" | "android") {
+  const { error } = await supabase.rpc("register_push_token", { p_token: token, p_platform: platform });
+  if (error?.code === "PGRST202") { if (__DEV__) console.warn("Falta la migración push_tokens"); return; }
+  if (error) throw error;
+}
+
+/** Deja de enviar push de esta cuenta a este teléfono (al cerrar sesión). */
+export async function clearPushToken(token: string) {
+  const { error } = await supabase.from("push_tokens").delete().eq("token", token);
+  if (error && error.code !== "42P01" && error.code !== "PGRST205") throw error;
+}
+
 export async function verifyCode(email: string, token: string) {
   const { data, error } = await supabase.auth.verifyOtp({ email: email.trim().toLowerCase(), token: token.trim(), type: "email" });
   if (error) throw error;

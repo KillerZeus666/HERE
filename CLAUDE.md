@@ -34,9 +34,9 @@ components/
 services/
   api.ts         ÚNICA capa de datos: toda consulta, RPC o Storage de Supabase pasa por aquí
   places.ts      autocompletado, geocodificación y rutas
-lib/             store.tsx, supabase.ts, types.ts, theme.ts, plates.ts, rating.ts, phone.ts, time.ts, geo.ts,
+lib/             store.tsx, supabase.ts, push.ts, types.ts, theme.ts, plates.ts, rating.ts, phone.ts, time.ts, geo.ts,
                  zones.ts, avatars.ts, notifications.ts, legal.ts, haptics.ts, useCooldown.ts
-supabase/        migrations/ (orden por fecha) · templates/ · README.md
+supabase/        migrations/ (orden por fecha) · templates/ · functions/ (send-push) · README.md
 ```
 
 Cada carpeta de `components/` exporta por su `index.ts`; importa con `@/components/<carpeta>`.
