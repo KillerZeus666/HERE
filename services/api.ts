@@ -79,13 +79,27 @@ const contactPatch = (p: Partial<Contact>) => {
 };
 
 // ───────────────────────────────────────────── cuenta
+/** Supabase frenó el envío del correo: `retryAfter` son los segundos que hay que esperar. */
+export class CodeRateLimitError extends Error {
+  retryAfter: number;
+  constructor(message: string, retryAfter: number) { super(message); this.retryAfter = retryAfter; }
+}
+
 /** Envía el código de 6 dígitos al correo. Al registrarse se guardan nombre, celular y país. */
 export async function sendCode(email: string, opts: { createUser: boolean; redirectTo: string; data?: { full_name: string; phone: string; country: CountryCode } }) {
   const { error } = await supabase.auth.signInWithOtp({
     email: email.trim().toLowerCase(),
     options: { shouldCreateUser: opts.createUser, emailRedirectTo: opts.redirectTo, data: opts.data },
   });
-  if (error) throw error;
+  if (!error) return;
+  // Dos límites de Supabase Auth: el intervalo mínimo por correo ("only request this after 42 seconds")
+  // y el tope de correos por hora del proyecto ("email rate limit exceeded").
+  const wait = /after (\d+) seconds?/i.exec(error.message);
+  if (wait) throw new CodeRateLimitError(`Ya te enviamos un código. Podrás pedir otro en ${wait[1]} s.`, Number(wait[1]));
+  if (error.status === 429 || /rate limit/i.test(error.message)) {
+    throw new CodeRateLimitError("Estamos enviando muchos correos en este momento. Intenta de nuevo en unos minutos.", 120);
+  }
+  throw error;
 }
 
 export async function verifyCode(email: string, token: string) {

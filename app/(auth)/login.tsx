@@ -5,6 +5,7 @@ import { BiometricButton } from "@/components/auth";
 import { Avatar, Button, Input, Logo, Screen, ScreenHeader } from "@/components/ui";
 import { useApp } from "@/lib/store";
 import { useCooldown } from "@/lib/useCooldown";
+import { CodeRateLimitError } from "@/services/api";
 
 /**
  * Con sesión guardada en este teléfono: solo rostro o huella.
@@ -38,14 +39,15 @@ function EmailLogin() {
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  // 30 s entre envíos: evita llenar el buzón (y gastar el límite de correos de Supabase).
-  const cooldown = useCooldown(30);
+  // 60 s entre envíos, igual que el intervalo mínimo de Supabase Auth: evita llenar el buzón y gastar el límite por hora.
+  const cooldown = useCooldown(60);
 
   const send = async () => {
     if (cooldown.active) return;
     setBusy(true); setError("");
     try { await sendCode(email, "login"); setSent(true); cooldown.start(); }
     catch (e) {
+      if (e instanceof CodeRateLimitError) { cooldown.start(e.retryAfter); setError(e.message); return; }
       const m = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : "";
       setError(/signups not allowed|not found/i.test(m) ? "No hay una cuenta con ese correo. Crea tu cuenta primero." : m || "Intenta de nuevo.");
     } finally { setBusy(false); }
