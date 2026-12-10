@@ -166,6 +166,38 @@ export async function submitVerification(userId: string, photos: { front: string
   ok(await supabase.from("verification_submissions").insert({ doc_front_path: paths.front, doc_back_path: paths.back, selfie_path: paths.selfie }));
 }
 
+/** Error de verificación automática que la pantalla puede mostrar tal cual. */
+export class KycError extends Error {
+  /** true si la verificación automática no está disponible (sin desplegar o sin configurar): usar la revisión manual. */
+  unavailable: boolean;
+  constructor(message: string, unavailable = false) { super(message); this.unavailable = unavailable; }
+}
+
+/**
+ * Pide a la Edge Function kyc-session la URL del flujo de Truora (cédula + prueba de vida).
+ * `redirect` es la dirección a la que Truora devuelve a la usuaria al terminar.
+ */
+export async function startKycSession(redirect: string): Promise<string> {
+  const { data, error } = await supabase.functions.invoke<{ url?: string; error?: string }>("kyc-session", { body: { redirect } });
+  if (error) {
+    const ctx = (error as { context?: Response }).context;
+    const status = ctx?.status;
+    const msg = await ctx?.json?.().then((b: { error?: string }) => b?.error).catch(() => undefined);
+    if (__DEV__) console.warn("kyc-session", status, msg ?? error.message);
+    // 404: la función no está desplegada · 503: faltan los secretos de Truora · sin status: no hubo conexión.
+    throw new KycError(msg ?? "No pudimos iniciar la verificación automática.", status === 404 || status === 503 || status == null);
+  }
+  if (!data?.url) throw new KycError("No pudimos iniciar la verificación automática.");
+  return data.url;
+}
+
+/** Motivo de la última revisión (p. ej. por qué se rechazó). Null si no hay o falta la migración. */
+export async function fetchLastVerificationNote(): Promise<string | null> {
+  const { data, error } = await supabase.from("verification_submissions").select("reviewer_notes").order("submitted_at", { ascending: false }).limit(1).maybeSingle<{ reviewer_notes: string | null }>();
+  if (error) { if (__DEV__) console.warn("verification_submissions", error.message); return null; }
+  return data?.reviewer_notes ?? null;
+}
+
 // ───────────────────────────────────────────── conductores y testimonios
 export async function fetchDrivers(country: CountryCode): Promise<Driver[]> {
   const rows = ok(await supabase.from("drivers_with_stats").select("*").eq("country", country).returns<DriverRow[]>());

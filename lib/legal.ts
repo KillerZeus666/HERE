@@ -50,7 +50,9 @@ export const PRIVACY: LegalSection[] = [
     title: "4. Verificación de identidad y datos sensibles",
     body: [
       "HERE es una comunidad solo para mujeres. Para protegerla verificamos que cada cuenta corresponde a una persona real comparando tu documento con tu selfie.",
-      "Las fotos de tu documento y tu selfie se usan solo para esa verificación, se guardan en un almacenamiento privado al que solo accede el equipo de verificación y nunca se muestran a otras usuarias ni se venden.",
+      "La verificación la hace Truora, que actúa como Encargada del Tratamiento bajo contrato: valida tu documento con la Registraduría Nacional, compara tu rostro con la foto del documento y comprueba que eres una persona real (prueba de vida). Truora solo usa estos datos para verificarte y los conserva el tiempo que exige la ley y su contrato con nosotras; nosotras guardamos únicamente el resultado (aprobada o rechazada y su motivo).",
+      "Si eliges la revisión manual, las fotos de tu documento y tu selfie se guardan en un almacenamiento privado al que solo accede el equipo de verificación y se borran una vez revisadas.",
+      "En ningún caso tus datos biométricos se muestran a otras usuarias, se usan para otro fin ni se venden.",
       "Conforme a los artículos 5 y 6 de la Ley 1581, no estás obligada a entregar datos sensibles. Si decides no hacerlo, no podremos activar tu cuenta.",
     ],
   },
@@ -68,7 +70,7 @@ export const PRIVACY: LegalSection[] = [
     title: "6. Con quién los compartimos",
     body: [
       "Con tu círculo de confianza, solo lo que tú decides compartir.",
-      "Con proveedores que nos prestan servicios de infraestructura (por ejemplo, alojamiento de base de datos y envío de correos), que actúan como Encargados del Tratamiento bajo contrato y pueden estar fuera de Colombia, siempre con garantías de protección adecuadas.",
+      "Con proveedores que nos prestan servicios de infraestructura y verificación de identidad (por ejemplo, alojamiento de base de datos, envío de correos y Truora para verificar tu identidad), que actúan como Encargados del Tratamiento bajo contrato y pueden estar fuera de Colombia, siempre con garantías de protección adecuadas.",
       "Con autoridades, cuando una ley o una orden judicial lo exija.",
     ],
   },
