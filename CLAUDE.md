@@ -36,7 +36,7 @@ services/
   places.ts      autocompletado, geocodificación y rutas
 lib/             store.tsx, supabase.ts, types.ts, theme.ts, plates.ts, rating.ts, phone.ts, time.ts, geo.ts,
                  zones.ts, avatars.ts, notifications.ts, legal.ts, haptics.ts, useCooldown.ts
-supabase/        migrations/ (orden por fecha) · templates/ · README.md
+supabase/        migrations/ (orden por fecha) · templates/ · functions/ (kyc-session, kyc-webhook) · README.md
 ```
 
 Cada carpeta de `components/` exporta por su `index.ts`; importa con `@/components/<carpeta>`.
@@ -57,7 +57,7 @@ npx tsc --noEmit       # obligatorio antes de cada commit
 - Todo lo de la red exige usuaria verificada: `verification_status = 'approved'` (`private.is_verified()`).
 - La app debe degradar con gracia si falta una migración (códigos `PGRST202` / `PGRST204`): avisa con `console.warn` en `__DEV__` y no rompas la pantalla.
 - Nunca uses ni pidas la `service_role` en la app. La clave publicable va en `.env` (ver `.env.example`).
-- La aprobación de identidad es manual (ver `supabase/README.md`).
+- La aprobación de identidad la hace Truora (Edge Functions `kyc-session` y `kyc-webhook`); la revisión manual queda de respaldo (ver `supabase/README.md`). Las claves de Truora solo van en los secretos de Supabase.
 
 ## Diseño
 

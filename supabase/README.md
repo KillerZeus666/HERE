@@ -12,8 +12,44 @@ Las migraciones de `migrations/` ya están aplicadas y registradas en el proyect
 | `harden_api_surface` | Mueve las funciones internas al esquema `private` (fuera de la API) y deja las vistas como `security_invoker` |
 | `trip_geo` | Coordenadas de origen/destino y `trip_positions` (posición en vivo solo para dueña, círculo y acompañantes) |
 | `avatars_trip_cards` | `profiles.avatar_url`, bucket público `avatars` (`{uid}/…`, escribe solo la dueña) y `network_trips` con avatar, calificación del conductor, duración estimada y caras de acompañantes |
+| `kyc_provider` | Columnas del proveedor en `verification_submissions` (`provider`, `provider_ref`, `provider_status`, `score`, `raw_result`), índice único por proceso y política de inserción solo para solicitudes manuales. **Pendiente de aplicar.** |
 
-## Aprobar a una usuaria (cédula + selfie)
+## Verificación automática con Truora
+
+La usuaria abre el flujo web de Truora (cédula + validación con la Registraduría + prueba de vida). El resultado llega al webhook, que lo guarda en `verification_submissions` y los triggers de siempre actualizan `profiles.verification_status`; la app entra sola por Realtime.
+
+```
+app (verify.tsx) ──► kyc-session ──► Truora: token web ──► identity.truora.com
+Truora ──► kyc-webhook ──► consulta /v1/processes/{id}/result ──► verification_submissions ──► profiles
+```
+
+| Resultado de Truora | Solicitud | Perfil |
+|---|---|---|
+| `success` | `approved` | `approved` |
+| `failure` (rechazada, vencida o cancelada) | `rejected` + motivo en `reviewer_notes` | `rejected` (la app ofrece reintentar) |
+| `failure` por error del sistema, o `pending` | `pending` | `in_review` (revisión manual) |
+
+**Puesta en marcha**
+
+1. En Truora: crear el flujo de Digital Identity (cédula colombiana + validación facial con prueba de vida) y copiar su `flow_id`. Crear una API key con permisos de Digital Identity.
+2. Aplicar `migrations/20261218000001_kyc_provider.sql`.
+3. Secretos y funciones:
+   ```bash
+   supabase secrets set TRUORA_API_KEY=… TRUORA_FLOW_ID=… TRUORA_WEBHOOK_SECRET=$(openssl rand -hex 32)
+   # Opcional: KYC_REDIRECT_PREFIXES="here://,exp://,http://localhost:8081" para probar en web
+   # Opcional: TRUORA_WEBHOOK_JWT_SECRET=… si Truora entrega la clave con la que firma el JWT del aviso
+   supabase functions deploy kyc-session
+   supabase functions deploy kyc-webhook --no-verify-jwt
+   ```
+4. En Truora → Webhooks/Automations → New Rule: producto *Digital Identity Verification*, subproducto *Web Processes*, eventos *Created*, *Success*, *Failed*, *Overwritten failure* y *Overwritten Success*. Acción *Notification via webhook*, método `POST`, URL `https://yffdbtsmujknvjcuvpod.supabase.co/functions/v1/kyc-webhook` y la cabecera `x-here-webhook-secret` con el valor de `TRUORA_WEBHOOK_SECRET`.
+
+**Seguridad.** Las claves de Truora solo viven en los secretos de Supabase. El webhook rechaza (401) cualquier aviso sin la cabecera secreta, no confía en el contenido (vuelve a pedir el resultado a Truora con el `process_id`) y es idempotente: un mismo proceso nunca crea dos solicitudes. El `account_id` de Truora es el id de la usuaria y lo pone la función, nunca la app.
+
+**Conservación de datos biométricos (Ley 1581).** Con Truora no guardamos imágenes: solo el resultado y `raw_result`. Las imágenes las conserva Truora según el contrato de encargo (acordar el plazo y pedir su borrado al cumplirlo). En la revisión manual, borrar las fotos de `verification-docs/{uid}/` al terminar la revisión (Storage → `verification-docs` → carpeta de la usuaria → Delete).
+
+Si la verificación automática no está desplegada o configurada, la app pasa sola a la revisión manual.
+
+## Revisión manual (respaldo: cédula + selfie)
 
 **Desde el SQL Editor** (reemplaza el correo):
 

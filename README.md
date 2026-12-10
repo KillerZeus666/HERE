@@ -14,8 +14,8 @@ npx expo start             # abre en Expo Go o simulador
 
 ## Cómo se entra
 
-1. **Registro:** país → datos → código de 6 dígitos al correo → cédula (frente y reverso) + selfie con la cámara → *en revisión*.
-2. **Aprobación manual** desde Supabase (ver `supabase/README.md`). La app pasa sola a la red en cuanto se aprueba.
+1. **Registro:** país → datos → código de 6 dígitos al correo → verificación de identidad con **Truora** (cédula validada con la Registraduría + prueba de vida) en el navegador.
+2. **Aprobación automática:** Truora avisa al webhook y la app pasa sola a la red. Los casos dudosos, o quien prefiera enviar fotos de su cédula y una selfie, quedan para **revisión manual** desde Supabase (ver `supabase/README.md`).
 3. **Siguientes veces:** la sesión queda cifrada en el teléfono (`expo-secure-store`) y se desbloquea solo con Face ID / huella.
 4. **Teléfono nuevo o tras cerrar sesión:** el código del correo una vez más.
 
@@ -65,7 +65,8 @@ lib/
 supabase/
   migrations/              esquema, RLS, vistas, Storage, Realtime y RPC (en orden por fecha)
   templates/               plantillas de correo (confirmation, magic_link)
-  README.md                cómo aplicar migraciones y aprobar verificaciones
+  functions/               Edge Functions: kyc-session (abre Truora) y kyc-webhook (recibe el resultado)
+  README.md                cómo aplicar migraciones, configurar Truora y aprobar verificaciones
 patches/                   parche de react-native-css-interop (se aplica con patch-package)
 ```
 
@@ -109,7 +110,7 @@ Perfil `preview` sugerido en `eas.json` para un `.apk` instalable directamente:
 
 ## Pendiente para producción
 
-- **KYC automático:** proveedor (Truora, Metamap o Veriff) en lugar de la revisión manual.
+- **KYC automático:** cuenta de Truora, flujo, secretos y regla del webhook (pasos en `supabase/README.md`).
 - **Envío automático de avisos por WhatsApp/push:** Edge Function. Hoy los avisos quedan registrados en `contact_notifications` y el SOS abre WhatsApp con el mensaje listo para la contacta principal.
 - **SMTP propio** para que el correo traiga el código OTP en lugar del enlace (ver `supabase/README.md`).
 - **Ubicación en segundo plano:** `expo-task-manager` + `expo-location` (`startLocationUpdatesAsync`) para seguir subiendo puntos con la pantalla bloqueada. En `app.json`: `ios.infoPlist.UIBackgroundModes: ["location"]`, texto de `locationAlwaysAndWhenInUsePermission` en el plugin de `expo-location` (`isIosBackgroundLocationEnabled` / `isAndroidBackgroundLocationEnabled`) y el permiso `ACCESS_BACKGROUND_LOCATION` en Android. Solo funciona en un build nativo y Google Play pide justificar el uso en su formulario de permisos.
