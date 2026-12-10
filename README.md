@@ -60,11 +60,13 @@ lib/
   geo.ts · zones.ts        estimación de distancia/ETA y zonas conocidas de Bogotá
   avatars.ts               avatares ilustrados (código here-avatar:v1:…)
   notifications.ts         bandeja de notificaciones en la app (Realtime)
+  push.ts                  push remotos: permiso, token del teléfono, canales de Android y abrir el viaje al tocar
   legal.ts                 textos legales (completar los datos del Responsable antes de publicar)
   haptics.ts · useCooldown.ts
 supabase/
   migrations/              esquema, RLS, vistas, Storage, Realtime y RPC (en orden por fecha)
   templates/               plantillas de correo (confirmation, magic_link)
+  functions/               Edge Functions: send-push (envía los avisos como push)
   README.md                cómo aplicar migraciones y aprobar verificaciones
 patches/                   parche de react-native-css-interop (se aplica con patch-package)
 ```
@@ -113,7 +115,7 @@ Perfil `preview` sugerido en `eas.json` para un `.apk` instalable directamente:
 - **Envío automático de avisos por WhatsApp/push:** Edge Function. Hoy los avisos quedan registrados en `contact_notifications` y el SOS abre WhatsApp con el mensaje listo para la contacta principal.
 - **SMTP propio** para que el correo traiga el código OTP en lugar del enlace (ver `supabase/README.md`).
 - **Ubicación en segundo plano:** `expo-task-manager` + `expo-location` (`startLocationUpdatesAsync`) para seguir subiendo puntos con la pantalla bloqueada. En `app.json`: `ios.infoPlist.UIBackgroundModes: ["location"]`, texto de `locationAlwaysAndWhenInUsePermission` en el plugin de `expo-location` (`isIosBackgroundLocationEnabled` / `isAndroidBackgroundLocationEnabled`) y el permiso `ACCESS_BACKGROUND_LOCATION` en Android. Solo funciona en un build nativo y Google Play pide justificar el uso en su formulario de permisos.
-- **Notificaciones push remotas:** `expo-notifications` (aún no instalado). Registrar el `expo_push_token` en `profiles` (columna nueva) y enviar push desde una Edge Function o trigger al iniciar un viaje y en alertas SOS. Requiere credenciales FCM (Android) y APNs (iOS) en EAS.
+- **Notificaciones push remotas:** implementadas (`lib/push.ts`, Edge Function `send-push`). Falta `eas init`, las credenciales FCM y APNs, aplicar la migración, los secretos de Vault y desplegar la función (pasos en `supabase/README.md`), y probar en builds nativos con la app cerrada.
 - **Alertas automáticas por demora y batería:** hoy el ajuste "Si no confirmo mi llegada" (`trusted_contacts.checkin`) solo avisa cuando ella confirma la llegada, y "Ver mi batería" (`trusted_contacts.battery`) se guarda pero no envía nada. Falta un cron en el servidor (`pg_cron` o Edge Function programada) que avise si no confirma 15 min después de la hora estimada, y enviar el nivel de batería (`expo-battery`) durante el viaje cuando `battery` esté activo.
 - **API Key de Google Maps** (`EXPO_PUBLIC_GOOGLE_MAPS_API_KEY`): activar Places API (New), Geocoding y Directions, restringir la clave a esas APIs y a los identificadores de la app, y dejar de depender de Photon, Nominatim y el servidor demo de OSRM. Para que el mapa use Google en Android, agregar además `android.config.googleMaps.apiKey` en `app.json`.
 - **Requisitos de tiendas y Ley 1581:** opción de **eliminar la cuenta y los datos personales** desde Perfil (obligatoria en App Store y Google Play; hoy no existe), una **URL pública** de la Política de Privacidad para las fichas de las tiendas y completar los datos del Responsable del Tratamiento en `lib/legal.ts`.
