@@ -13,6 +13,29 @@ Las migraciones de `migrations/` ya están aplicadas y registradas en el proyect
 | `trip_geo` | Coordenadas de origen/destino y `trip_positions` (posición en vivo solo para dueña, círculo y acompañantes) |
 | `avatars_trip_cards` | `profiles.avatar_url`, bucket público `avatars` (`{uid}/…`, escribe solo la dueña) y `network_trips` con avatar, calificación del conductor, duración estimada y caras de acompañantes |
 
+| `account_deletion` | Registro `account_deletions` (sin datos personales) de las cuentas eliminadas. La auditoría de llaves foráneas está en el encabezado del archivo. **Pendiente de aplicar.** |
+
+## Eliminar una cuenta
+
+La usuaria la elimina desde **Mi perfil → Preferencias y privacidad → Eliminar mi cuenta**. Tiene que escribir
+ELIMINAR para confirmar. La app llama a la Edge Function `delete-account`, que:
+
+1. borra sus archivos de Storage: `avatars/{uid}/…` (su foto y las de sus contactos) y `verification-docs/{uid}/…`;
+2. borra el usuario con `auth.admin.deleteUser`. Todas sus tablas se borran en cascada, **incluidas sus reseñas**;
+3. deja constancia en `account_deletions` (id aleatorio, fechas y número de archivos, sin datos personales).
+
+Es idempotente: si falla a mitad, la usuaria puede volver a intentarlo.
+
+```bash
+supabase functions deploy delete-account   # con verificación de JWT (por defecto)
+```
+
+**Solicitudes por correo** (usuarias sin la app, página `docs/delete-account.html`): confirma que el correo
+coincide con la cuenta y elimínala desde el panel (Authentication → Users → Delete user). Borra antes sus
+carpetas en Storage → `avatars/{uid}` y `verification-docs/{uid}`.
+
+**Si hay proveedor de KYC** (Truora, PR #10): pídele también el borrado de sus datos biométricos.
+
 ## Aprobar a una usuaria (cédula + selfie)
 
 **Desde el SQL Editor** (reemplaza el correo):

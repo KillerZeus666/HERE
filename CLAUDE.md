@@ -36,7 +36,9 @@ services/
   places.ts      autocompletado, geocodificación y rutas
 lib/             store.tsx, supabase.ts, types.ts, theme.ts, plates.ts, rating.ts, phone.ts, time.ts, geo.ts,
                  zones.ts, avatars.ts, notifications.ts, legal.ts, haptics.ts, useCooldown.ts
-supabase/        migrations/ (orden por fecha) · templates/ · README.md
+supabase/        migrations/ (orden por fecha) · templates/ · functions/ (delete-account) · README.md
+scripts/         legal-pages.mjs (genera docs/ desde lib/legal.ts)
+docs/            páginas públicas de privacidad, términos y eliminar cuenta (GitHub Pages)
 ```
 
 Cada carpeta de `components/` exporta por su `index.ts`; importa con `@/components/<carpeta>`.
@@ -78,7 +80,9 @@ npx tsc --noEmit       # obligatorio antes de cada commit
 - La Política de Tratamiento de Datos y los Términos se abren **dentro de la app** con `router.push("/legal?doc=privacy" | "/legal?doc=terms")`, nunca con URLs externas.
 - El GPS solo corre durante un viaje en curso. La posición la ven solo la dueña, su círculo y quien la acompaña (RLS), nunca toda la red.
 - No envíes datos personales a servicios externos sin necesidad. Las reseñas no deben pedir datos personales del conductor.
-- Antes de publicar: completar el Responsable del Tratamiento en `lib/legal.ts`, agregar la opción de eliminar la cuenta y lo demás de "Pendiente para producción" en `README.md`.
+- Las páginas públicas de `docs/` salen de `lib/legal.ts`: después de cambiar un texto legal corre `npm run legal:pages` y sube `docs/` en el mismo commit. Nunca edites `docs/` a mano.
+- Toda tabla nueva con datos de la usuaria debe borrarse en cascada desde `auth.users` (directo o por `trips` / `trusted_contacts`), y todo bucket nuevo con sus archivos debe vaciarse en `supabase/functions/delete-account`.
+- Antes de publicar: completar el Responsable del Tratamiento en `lib/legal.ts` y lo demás de "Pendiente para producción" en `README.md`.
 
 ## Código
 
