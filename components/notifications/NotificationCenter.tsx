@@ -3,7 +3,7 @@ import { Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColorScheme } from "nativewind";
-import { BadgeCheck, BellOff, CheckCircle2, HeartHandshake, Navigation, ShieldAlert, Trash2, X, type LucideIcon } from "lucide-react-native";
+import { BadgeCheck, BellOff, CheckCircle2, Clock, HeartHandshake, Navigation, ShieldAlert, Trash2, X, type LucideIcon } from "lucide-react-native";
 import { AvatarFace } from "@/components/ui";
 import { tap } from "@/lib/haptics";
 import { useApp } from "@/lib/store";
@@ -18,6 +18,7 @@ const KIND: Record<NotificationKind, { icon: LucideIcon; bg: string; fg: string 
   alert: { icon: ShieldAlert, bg: "#FEE2E2", fg: "#B91C1C" },
   arrival: { icon: CheckCircle2, bg: "#D1FAE5", fg: "#047857" },
   verification: { icon: BadgeCheck, bg: "#EDE4FF", fg: "#6D28D9" },
+  overdue: { icon: Clock, bg: "#FEF3C7", fg: "#B45309" },
 };
 
 function Leading({ n }: { n: AppNotification }) {
