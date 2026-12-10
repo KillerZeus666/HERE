@@ -77,12 +77,14 @@ export const PRIVACY: LegalSection[] = [
     body: [
       "Según el artículo 8 de la Ley 1581 puedes: conocer, actualizar y rectificar tus datos; pedir prueba de la autorización que nos diste; saber cómo los usamos; presentar quejas ante la Superintendencia de Industria y Comercio (SIC); revocar la autorización o pedir que borremos tus datos cuando no exista un deber legal o contractual de conservarlos; y acceder a ellos gratis.",
       `Para ejercerlos escribe a ${RESPONSIBLE.email}. Respondemos consultas en máximo 10 días hábiles y reclamos en máximo 15 días hábiles, como fija la ley.`,
+      `Puedes eliminar tu cuenta y todos tus datos cuando quieras desde la app, en Mi perfil → Preferencias y privacidad → Eliminar mi cuenta. Si ya no tienes la app, pídelo escribiendo a ${RESPONSIBLE.email} desde el correo de tu cuenta.`,
     ],
   },
   {
     title: "8. Cuánto tiempo los guardamos",
     body: [
-      "Guardamos tus datos mientras tengas tu cuenta y durante el tiempo que exijan las normas aplicables. Si eliminas tu cuenta, borramos o anonimizamos tus datos, salvo los que debamos conservar por ley.",
+      "Guardamos tus datos mientras tengas tu cuenta y durante el tiempo que exijan las normas aplicables.",
+      "Si eliminas tu cuenta, borramos de inmediato tu perfil, tu verificación de identidad y sus fotos, tus viajes y ubicaciones, tu círculo de confianza, tus avisos y tus reseñas. Solo guardamos una constancia, sin datos personales, de que atendimos tu solicitud. Si otra usuaria te tenía en su círculo, ella conserva el nombre y el número con que te agregó.",
     ],
   },
   {

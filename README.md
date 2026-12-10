@@ -65,7 +65,10 @@ lib/
 supabase/
   migrations/              esquema, RLS, vistas, Storage, Realtime y RPC (en orden por fecha)
   templates/               plantillas de correo (confirmation, magic_link)
+  functions/               Edge Functions: delete-account (elimina la cuenta, sus archivos y sus datos)
   README.md                cómo aplicar migraciones y aprobar verificaciones
+scripts/legal-pages.mjs    genera docs/ (páginas públicas de privacidad, términos y eliminar cuenta) desde lib/legal.ts
+docs/                      páginas públicas para GitHub Pages (no se editan a mano: npm run legal:pages)
 patches/                   parche de react-native-css-interop (se aplica con patch-package)
 ```
 
@@ -116,4 +119,7 @@ Perfil `preview` sugerido en `eas.json` para un `.apk` instalable directamente:
 - **Notificaciones push remotas:** `expo-notifications` (aún no instalado). Registrar el `expo_push_token` en `profiles` (columna nueva) y enviar push desde una Edge Function o trigger al iniciar un viaje y en alertas SOS. Requiere credenciales FCM (Android) y APNs (iOS) en EAS.
 - **Alertas automáticas por demora y batería:** hoy el ajuste "Si no confirmo mi llegada" (`trusted_contacts.checkin`) solo avisa cuando ella confirma la llegada, y "Ver mi batería" (`trusted_contacts.battery`) se guarda pero no envía nada. Falta un cron en el servidor (`pg_cron` o Edge Function programada) que avise si no confirma 15 min después de la hora estimada, y enviar el nivel de batería (`expo-battery`) durante el viaje cuando `battery` esté activo.
 - **API Key de Google Maps** (`EXPO_PUBLIC_GOOGLE_MAPS_API_KEY`): activar Places API (New), Geocoding y Directions, restringir la clave a esas APIs y a los identificadores de la app, y dejar de depender de Photon, Nominatim y el servidor demo de OSRM. Para que el mapa use Google en Android, agregar además `android.config.googleMaps.apiKey` en `app.json`.
-- **Requisitos de tiendas y Ley 1581:** opción de **eliminar la cuenta y los datos personales** desde Perfil (obligatoria en App Store y Google Play; hoy no existe), una **URL pública** de la Política de Privacidad para las fichas de las tiendas y completar los datos del Responsable del Tratamiento en `lib/legal.ts`.
+- **Requisitos de tiendas y Ley 1581:**
+  - **Eliminar la cuenta:** hecho (Mi perfil → Eliminar mi cuenta + Edge Function `delete-account`). Falta correr la migración `account_deletion` y desplegar la función (ver `supabase/README.md`).
+  - **Páginas públicas:** `npm run legal:pages` genera `docs/` desde `lib/legal.ts` (política, términos y cómo eliminar la cuenta sin la app). Falta activar GitHub Pages (Settings → Pages → rama `main`, carpeta `/docs`) y registrar las URL `…/privacy.html` y `…/delete-account.html` en App Store Connect y Google Play Console.
+  - **Responsable del Tratamiento:** completar `RESPONSIBLE` en `lib/legal.ts` con los datos reales, hacer revisar el texto por un abogado y volver a generar las páginas.

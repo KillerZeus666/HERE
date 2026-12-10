@@ -9,6 +9,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
+    "legal:pages": "node scripts/legal-pages.mjs",
     "postinstall": "patch-package"
   },
   "dependencies": {

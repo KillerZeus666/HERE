@@ -2,6 +2,7 @@
  * Capa de datos sobre Supabase. Las pantallas y el store solo hablan con este archivo.
  * Tablas, vistas y reglas: supabase/migrations/.
  */
+import { RESPONSIBLE } from "@/lib/legal";
 import { rawOf } from "@/lib/plates";
 import { supabase } from "@/lib/supabase";
 import { ago, clock, minutesSince, monthYear, responseTime, reviewDate } from "@/lib/time";
@@ -86,6 +87,19 @@ export async function sendCode(email: string, opts: { createUser: boolean; redir
     options: { shouldCreateUser: opts.createUser, emailRedirectTo: opts.redirectTo, data: opts.data },
   });
   if (error) throw error;
+}
+
+/**
+ * Elimina la cuenta y todos sus datos (Edge Function delete-account: Storage + usuario; las tablas se borran en cascada).
+ * No se puede deshacer.
+ */
+export async function deleteAccount() {
+  const { error } = await supabase.functions.invoke<{ ok?: boolean; error?: string }>("delete-account", { body: { confirm: "ELIMINAR" } });
+  if (!error) return;
+  const ctx = (error as { context?: Response }).context;
+  const msg = await ctx?.json?.().then((b: { error?: string }) => b?.error).catch(() => undefined);
+  if (ctx?.status === 404) throw new Error(`La eliminación desde la app todavía no está disponible. Escríbenos a ${RESPONSIBLE.email} y la hacemos por ti.`);
+  throw new Error(msg ?? "No pudimos eliminar tu cuenta. Revisa tu conexión e intenta de nuevo.");
 }
 
 export async function verifyCode(email: string, token: string) {

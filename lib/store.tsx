@@ -3,7 +3,7 @@ import { Alert, AppState as RNAppState, Linking, Platform } from "react-native";
 import * as ExpoLinking from "expo-linking";
 import * as Location from "expo-location";
 import type { Session } from "@supabase/supabase-js";
-import { sessionFromUrl, supabase } from "./supabase";
+import { localStore, sessionFromUrl, supabase } from "./supabase";
 import { COUNTRIES, rawOf } from "./plates";
 import { useNotifications } from "./notifications";
 import type { Activity, AppNotification, Contact, CountryCode, Driver, NetworkTrip, PlatformName, Position, Review, Trip, UserProfile, VehicleType } from "./types";
@@ -41,6 +41,8 @@ interface AppState {
   verifyCode: (email: string, code: string) => Promise<void>;
   signIn: () => void;
   signOut: () => Promise<void>;
+  /** Elimina la cuenta y todos sus datos en el servidor y borra lo guardado en este teléfono. No se puede deshacer. */
+  deleteAccount: () => Promise<void>;
   setCountry: (c: CountryCode) => void;
   updateUser: (u: Partial<UserProfile>) => void;
   /** Guarda el nombre visible en profiles.full_name. */
@@ -241,6 +243,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const deleteAccount = useCallback(async () => {
+    const id = uid;
+    await api.deleteAccount(); // si falla, lanza y la usuaria sigue con su sesión
+    // En este teléfono: la bandeja guardada y la sesión (el usuario ya no existe en el servidor).
+    if (id) await Promise.all([`here.notif.hidden.${id}`, `here.notif.local.${id}`].map((k) => localStore.removeItem(k).catch(() => {})));
+    setUnlocked(false); setTrip(null); setDrivers([]); setReviews([]); setActivity([]); setNetworkTrips([]); setContacts([]); setWatchingIds([]);
+    await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+    setSession(null);
+  }, [uid]);
+
   const submitVerification = useCallback(async (photos: { front: string; back: string; selfie: string }) => {
     if (!uid) throw new Error("Tu sesión expiró. Vuelve a entrar.");
     await api.submitVerification(uid, photos);
@@ -367,7 +379,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ready, hasSession: !!session, unlocked, profileLoaded, signedIn, userId: uid, user, drivers, reviews, activity, networkTrips, contacts, trip, myPosition, watching, authRedirect,
     refreshNetwork,
     notifications: notif.items, unreadCount: notif.unread, markNotificationsRead: notif.markAllRead, removeNotification: notif.remove, clearNotifications: notif.clear,
-    sendCode, verifyCode, signOut, refreshProfile, submitVerification, setAvatar, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, lookupDriver, updateContact,
+    sendCode, verifyCode, signOut, deleteAccount, refreshProfile, submitVerification, setAvatar, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, lookupDriver, updateContact,
     signIn: () => setUnlocked(true),
     setCountry: (c) => setUser((u) => ({ ...u, country: c })),
     updateUser: (p) => setUser((u) => ({ ...u, ...p })),
@@ -379,7 +391,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     toggleWatch, setContactAvatar, saveName,
   }), [ready, session, unlocked, profileLoaded, signedIn, user, drivers, reviews, activity, networkTrips, contacts, trip, myPosition, watching, authRedirect,
-    sendCode, verifyCode, signOut, refreshProfile, submitVerification, setAvatar, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, lookupDriver, updateContact, toggleWatch, setContactAvatar, saveName, refreshNetwork, uid,
+    sendCode, verifyCode, signOut, deleteAccount, refreshProfile, submitVerification, setAvatar, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, lookupDriver, updateContact, toggleWatch, setContactAvatar, saveName, refreshNetwork, uid,
     notif.items, notif.unread, notif.markAllRead, notif.remove, notif.clear]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

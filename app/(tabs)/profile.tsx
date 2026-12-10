@@ -5,7 +5,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColorScheme } from "nativewind";
 import Svg, { Path } from "react-native-svg";
-import { Bell, Camera, ChevronRight, FileText, LogOut, Moon, Pencil, Plus, Shield, ShieldAlert, ShieldCheck, Star, Users } from "lucide-react-native";
+import { Bell, Camera, ChevronRight, FileText, LogOut, Moon, Pencil, Plus, Shield, ShieldAlert, ShieldCheck, Star, Trash2, Users } from "lucide-react-native";
 import { NotificationCenter } from "@/components/notifications";
 import { AvatarEditorSheet } from "@/components/profile";
 import { AvatarFace, Button, Input, Sheet, VerifiedSeal } from "@/components/ui";
@@ -23,7 +23,10 @@ type Mode = "light" | "dark" | "system";
 
 /** Mi perfil: identidad verificada, métricas, círculo de confianza, preferencias y sesión. */
 export default function Profile() {
-  const { user, userId, contacts, addContact, signOut, saveName, unreadCount } = useApp();
+  const { user, userId, contacts, addContact, signOut, deleteAccount, saveName, unreadCount } = useApp();
+  const [deleting, setDeleting] = useState(false);
+  const [deletingBusy, setDeletingBusy] = useState(false);
+  const [deleteText, setDeleteText] = useState("");
   const { colorScheme, setColorScheme } = useColorScheme();
   const dark = colorScheme === "dark";
   const insets = useSafeAreaInsets();
@@ -56,6 +59,21 @@ export default function Profile() {
     try { await saveName(nameDraft); setNameDraft(null); }
     catch (e) { Alert.alert("No pudimos guardar tu nombre", e instanceof Error ? e.message : "Intenta de nuevo."); }
     finally { setSavingName(false); }
+  };
+
+  const deleteNow = async () => {
+    if (deletingBusy) return;
+    setDeletingBusy(true);
+    try {
+      await deleteAccount();
+      setDeleting(false);
+      router.replace("/(auth)/welcome");
+      Alert.alert("Tu cuenta fue eliminada", "Borramos tu cuenta y todos tus datos. Gracias por haber sido parte de HERE.");
+    } catch (e) {
+      Alert.alert("No pudimos eliminar tu cuenta", e instanceof Error ? e.message : "Intenta de nuevo.");
+    } finally {
+      setDeletingBusy(false);
+    }
   };
 
   const confirmSignOut = () => Alert.alert("Cerrar sesión", "Tendrás que volver a entrar con tu correo para usar HERE.", [
@@ -214,6 +232,8 @@ export default function Profile() {
             sub="Cómo cuidamos tu información" onPress={() => router.push("/legal?doc=privacy")} link />
           <PrefRow icon={<FileText size={18} color="#B45309" />} bg="#FEF3C7" title="Términos de uso"
             sub="Reglas de la comunidad HERE" onPress={() => router.push("/legal?doc=terms")} link />
+          <PrefRow icon={<Trash2 size={18} color="#B91C1C" />} bg="#FEE2E2" title="Eliminar mi cuenta"
+            sub="Borra tu cuenta y todos tus datos" onPress={() => { setDeleteText(""); setDeleting(true); }} />
         </View>
 
         {/* ── Cerrar sesión */}
@@ -243,6 +263,32 @@ export default function Profile() {
       </Sheet>
 
       <AvatarEditorSheet visible={editingAvatar} onClose={() => setEditingAvatar(false)} />
+
+      {/* Eliminar cuenta: explicación clara de qué se borra y confirmación escribiendo ELIMINAR. */}
+      <Sheet visible={deleting} title="Eliminar mi cuenta" onClose={() => { if (!deletingBusy) setDeleting(false); }}
+        footer={<Button variant="danger" title="Eliminar mi cuenta para siempre" loading={deletingBusy}
+          disabled={deleteText.trim().toUpperCase() !== "ELIMINAR"} onPress={() => { void deleteNow(); }} />}>
+        <View className="gap-3">
+          <Text className="font-sans text-[14.5px] leading-[21px] text-[#374151] dark:text-night-text2">
+            Vamos a borrar de inmediato y para siempre:
+          </Text>
+          {[
+            "Tu cuenta, tu perfil y tu verificación de identidad (incluidas las fotos de tu documento).",
+            "Tus viajes, ubicaciones, alertas y avisos.",
+            "Tu círculo de confianza y las fotos de tus contactos.",
+            "Tus reseñas de conductores.",
+          ].map((t) => (
+            <View key={t} className="flex-row gap-2">
+              <Text className="font-sansBold text-[14px] text-[#B91C1C]">•</Text>
+              <Text className="flex-1 font-sans text-[14px] leading-[20px] text-[#374151] dark:text-night-text2">{t}</Text>
+            </View>
+          ))}
+          <Text className="font-sans text-[13px] leading-[19px] text-[#6B7280] dark:text-night-text2">
+            No se puede deshacer. Si vuelves a HERE tendrás que registrarte y verificar tu identidad otra vez.
+          </Text>
+          <Input label='Escribe "ELIMINAR" para confirmar' value={deleteText} onChangeText={setDeleteText} autoCapitalize="characters" autoCorrect={false} />
+        </View>
+      </Sheet>
       <NotificationCenter visible={bellOpen} onClose={() => setBellOpen(false)} />
     </View>
   );
