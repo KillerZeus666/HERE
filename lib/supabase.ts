@@ -13,6 +13,9 @@ if (!url || !anonKey) throw new Error("Faltan EXPO_PUBLIC_SUPABASE_URL y EXPO_PU
  */
 const CHUNK = 1800;
 const safeKey = (k: string) => k.replace(/[^A-Za-z0-9._-]/g, "_");
+// "Después del primer desbloqueo": el rastreo en segundo plano necesita leer la sesión con la pantalla
+// bloqueada durante un viaje. Sigue cifrado y ligado al dispositivo (no viaja en copias de seguridad).
+const KEYCHAIN = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 
 const secureStorage = {
   async getItem(key: string) {
@@ -31,9 +34,9 @@ const secureStorage = {
     const k = safeKey(key);
     const old = Number(await SecureStore.getItemAsync(`${k}.n`)) || 0;
     const n = Math.ceil(value.length / CHUNK);
-    for (let i = 0; i < n; i++) await SecureStore.setItemAsync(`${k}.${i}`, value.slice(i * CHUNK, (i + 1) * CHUNK));
+    for (let i = 0; i < n; i++) await SecureStore.setItemAsync(`${k}.${i}`, value.slice(i * CHUNK, (i + 1) * CHUNK), KEYCHAIN);
     for (let i = n; i < old; i++) await SecureStore.deleteItemAsync(`${k}.${i}`);
-    await SecureStore.setItemAsync(`${k}.n`, String(n));
+    await SecureStore.setItemAsync(`${k}.n`, String(n), KEYCHAIN);
   },
   async removeItem(key: string) {
     const k = safeKey(key);
@@ -60,6 +63,20 @@ export const supabase = createClient(url, anonKey, {
     detectSessionInUrl: false,
   },
 });
+
+/**
+ * Vuelve a guardar la sesión con la accesibilidad de arriba. Las sesiones guardadas antes de esta versión
+ * solo se pueden leer con el teléfono desbloqueado; se llama al empezar el rastreo en segundo plano.
+ */
+export async function keepSessionReadableWhileLocked() {
+  if (Platform.OS !== "ios") return;
+  const key = `sb-${new URL(url!).hostname.split(".")[0]}-auth-token`;
+  const value = await secureStorage.getItem(key);
+  if (!value) return;
+  // Se borra antes de escribir para que el llavero cree el elemento con la nueva accesibilidad.
+  await secureStorage.removeItem(key);
+  await secureStorage.setItem(key, value);
+}
 
 // Renueva el token solo con la app en primer plano.
 if (Platform.OS !== "web") {

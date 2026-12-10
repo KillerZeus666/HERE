@@ -4,6 +4,7 @@ import * as ExpoLinking from "expo-linking";
 import * as Location from "expo-location";
 import type { Session } from "@supabase/supabase-js";
 import { sessionFromUrl, supabase } from "./supabase";
+import { flushPendingLocations, shouldPush, startTripTracking, stopTripTracking } from "./backgroundLocation";
 import { COUNTRIES, rawOf } from "./plates";
 import { useNotifications } from "./notifications";
 import type { Activity, AppNotification, Contact, CountryCode, Driver, NetworkTrip, PlatformName, Position, Review, Trip, UserProfile, VehicleType } from "./types";
@@ -78,13 +79,6 @@ const EMPTY_USER: UserProfile = { name: "", phone: "", email: "", country: "CO",
 
 const Ctx = createContext<AppState | null>(null);
 
-/** Distancia aproximada en metros (equirectangular: suficiente para decidir si subir un punto). */
-const metersBetween = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => {
-  const k = Math.PI / 180, R = 6_371_000;
-  const x = (b.lng - a.lng) * k * Math.cos(((a.lat + b.lat) / 2) * k), y = (b.lat - a.lat) * k;
-  return Math.hypot(x, y) * R;
-};
-
 const fail = (title: string) => (e: unknown) => {
   const msg = e instanceof Error ? e.message : typeof e === "object" && e && "message" in e ? String((e as { message: unknown }).message) : String(e);
   Alert.alert(title, msg);
@@ -153,6 +147,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!uid) return;
     const [d, a, c, t] = await Promise.all([api.fetchDrivers(user.country), api.fetchActivity(user.country), api.fetchContacts(), api.fetchActiveTrip(uid), loadNetwork()]);
     setDrivers(d); setActivity(a); setContacts(c); setTrip(t);
+    // Si el viaje terminó en otro lado (otro teléfono, o se cerró solo), el rastreo en segundo plano se apaga.
+    if (!t) stopTripTracking().catch(() => {});
   }, [uid, user.country, loadNetwork]);
 
   useEffect(() => {
@@ -177,9 +173,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await Promise.all([loadNetwork().catch(() => {}), reloadNotifications().catch(() => {})]);
   }, [live, loadNetwork, reloadNotifications]);
 
-  // ── GPS durante el viaje (solo en primer plano: Expo Go no permite segundo plano).
-  // El mapa propio se actualiza con cada lectura (~5 s / 10 m); a Supabase sube como mucho
-  // un punto cada 15 s o al moverse 30 m. Un trigger copia el último a trip_positions.
+  // ── GPS durante el viaje.
+  // En primer plano el mapa propio se actualiza con cada lectura (~5 s / 10 m). A Supabase sube como mucho
+  // un punto cada 15 s o al moverse 30 m (un trigger copia el último a trip_positions):
+  // · con permiso "Siempre" (build nativo) los sube la tarea de lib/backgroundLocation.ts, también con la
+  //   pantalla bloqueada; · sin él (o en Expo Go) los sube este efecto, solo con la app abierta.
   const lastCoords = useRef<{ lat: number; lng: number } | null>(null);
   const [myPosition, setMyPosition] = useState<Position | null>(null);
   const tripId = trip?.id;
@@ -187,6 +185,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!tripId || Platform.OS === "web") return;
     let sub: Location.LocationSubscription | null = null;
     let cancelled = false;
+    let pushHere = true;
     let lastPush: { at: number; lat: number; lng: number } | null = null;
     (async () => {
       const { status } = await Location.requestForegroundPermissionsAsync();
@@ -196,13 +195,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         lastCoords.current = c;
         setMyPosition({ ...c, accuracy: p.coords.accuracy, at: p.timestamp });
         const now = Date.now();
-        if (lastPush && now - lastPush.at < 15_000 && metersBetween(lastPush, c) < 30) return;
+        if (!pushHere || !shouldPush(lastPush, c, now)) return;
         lastPush = { at: now, ...c };
         api.pushLocation(tripId, { ...c, accuracy: p.coords.accuracy }).catch(() => {});
       });
-      if (cancelled) sub.remove();
+      if (cancelled) { sub.remove(); return; }
+      // Si la tarea en segundo plano arranca, ella sube los puntos y aquí solo se mueve el mapa.
+      if (await startTripTracking(tripId).catch(() => false)) pushHere = false;
     })().catch(() => {});
-    return () => { cancelled = true; sub?.remove(); setMyPosition(null); };
+    // Al volver a primer plano se envían los puntos que quedaron en cola sin red.
+    const fg = RNAppState.addEventListener("change", (s) => { if (s === "active") flushPendingLocations().catch(() => {}); });
+    return () => { cancelled = true; sub?.remove(); fg.remove(); setMyPosition(null); };
   }, [tripId]);
 
   // ── acciones
@@ -230,6 +233,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async () => {
     // Primero el estado biométrico: sin sesión activa nunca se pide rostro/huella.
     setUnlocked(false); setTrip(null); setDrivers([]); setReviews([]); setActivity([]); setNetworkTrips([]); setContacts([]); setWatchingIds([]);
+    // Sin sesión no se rastrea: se apaga antes de cerrarla (aún puede enviar la cola pendiente).
+    await stopTripTracking().catch(() => {});
     try {
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
@@ -295,7 +300,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const endTrip = useCallback(() => {
     const t = tripRef.current;
-    if (t) api.confirmArrival(t.id).then(loadNetwork).catch(fail("No pudimos cerrar el viaje"));
+    // Primero se apaga el rastreo (y se envía lo que quedó en cola, mientras el viaje sigue en curso).
+    if (t) stopTripTracking().catch(() => {}).then(() => api.confirmArrival(t.id)).then(loadNetwork).catch(fail("No pudimos cerrar el viaje"));
     setTrip(null);
     return t;
   }, [loadNetwork]);

@@ -10,7 +10,8 @@
       "supportsTablet": false,
       "bundleIdentifier": "co.here.app",
       "infoPlist": {
-        "NSFaceIDUsageDescription": "HERE usa Face ID para que solo tú puedas entrar y apagar una alerta."
+        "NSFaceIDUsageDescription": "HERE usa Face ID para que solo tú puedas entrar y apagar una alerta.",
+        "UIBackgroundModes": ["location"]
       }
     },
     "android": {
@@ -40,7 +41,11 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "HERE comparte tu ubicación con tu círculo solo mientras tienes un viaje activo."
+          "locationWhenInUsePermission": "HERE comparte tu ubicación con tu círculo solo mientras tienes un viaje activo.",
+          "locationAlwaysAndWhenInUsePermission": "HERE sigue compartiendo tu ubicación con tu círculo aunque bloquees el celular, solo mientras tienes un viaje activo. Al terminar el viaje deja de usarla.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
         }
       ],
       "expo-asset",
