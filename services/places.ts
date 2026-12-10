@@ -2,17 +2,21 @@
  * Lugares, direcciones y rutas.
  *
  * Con EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: Google Places API (New), Geocoding y Directions.
- * Sin clave (gratis):
+ * Sin clave (desarrollo, gratis):
  *  - Autocompletado → Photon (photon.komoot.io).
  *  - Dirección del pin → Nominatim (/reverse), una llamada al confirmar. Su política prohíbe autocompletar.
  *  - Ruta → servidor demo de OSRM (con límites de uso); si falla, línea recta.
- * La clave queda dentro de la app (EXPO_PUBLIC_*): restríngela en Google Cloud a esas APIs.
+ * En producción con clave se usa SOLO Google: los servicios gratuitos no permiten uso comercial intensivo ni
+ * garantizan disponibilidad. Si Google falla, se degrada sin ellos (sin sugerencias, coordenadas, línea recta).
+ * La clave queda dentro de la app (EXPO_PUBLIC_*): restríngela en Google Cloud a esas APIs (README).
  */
 import type { LatLng, Place } from "@/lib/types";
 import { BOGOTA_CENTER, bogotaGrid, mentionsOtherCity, zoneOf } from "@/lib/zones";
 
 const GOOGLE_KEY = process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY?.trim() || "";
 export const hasGoogleKey = !!GOOGLE_KEY;
+/** Producción con clave: sin respaldo gratuito (Photon, Nominatim, OSRM). En desarrollo el respaldo sigue activo. */
+const googleOnly = hasGoogleKey && !__DEV__;
 
 /** Centro de Bogotá: sesgo de búsqueda y punto inicial del mapa. */
 export const BOGOTA: LatLng = { lat: 4.711, lng: -74.0721 };
@@ -42,8 +46,12 @@ export async function searchPlaces(query: string, sessionToken: string, near: La
   if (q.length < 3) return [];
   if (GOOGLE_KEY && !googleOff.places) {
     try { return await searchGoogle(q, sessionToken, near); }
-    catch (e) { if (isDenied(e)) googleOff.places = true; }
+    catch (e) {
+      if (isDenied(e)) googleOff.places = true;
+      if (googleOnly) { if (__DEV__) console.warn("Places", e); return []; }
+    }
   }
+  if (googleOnly) return [];
   return searchPhoton(q, near);
 }
 
@@ -112,14 +120,38 @@ async function nominatimSearch(q: string): Promise<LatLng | null> {
   return d[0] ? { lat: Number(d[0].lat), lng: Number(d[0].lon) } : null;
 }
 
-async function resolve(text: string, near: LatLng): Promise<ResolvedPlace> {
-  // 1. Photon y Nominatim (gratis), con variantes simplificadas de la dirección.
-  for (const q of queryVariants(text)) {
-    const hit = await withTimeout(searchPhoton(q, near).then((r) => r[0]?.coords ?? null), 5000).catch(() => null);
-    if (hit && inColombia(hit)) return { ...hit, precision: "exact" };
+/** Geocoding de Google limitado a Colombia. Null si no encuentra o la API no está disponible. */
+async function geocodeGoogle(q: string): Promise<LatLng | null> {
+  if (!GOOGLE_KEY || googleOff.geocode) return null;
+  try {
+    const d = await getJson<{ status?: string; results?: { geometry: { location: { lat: number; lng: number } } }[] }>(
+      `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(q)}&components=country:CO&language=es&key=${GOOGLE_KEY}`);
+    if (d.status && DENIED.has(d.status)) { googleOff.geocode = true; return null; }
+    const loc = d.results?.[0]?.geometry.location;
+    return d.status === "OK" && loc ? { lat: loc.lat, lng: loc.lng } : null;
+  } catch (e) {
+    if (isDenied(e)) googleOff.geocode = true;
+    return null;
   }
-  const nom = await withTimeout(nominatimSearch(queryVariants(text)[1] ?? text), 5000).catch(() => null);
-  if (nom && inColombia(nom)) return { ...nom, precision: "exact" };
+}
+
+async function resolve(text: string, near: LatLng): Promise<ResolvedPlace> {
+  // 1a. Google (si hay clave), con variantes simplificadas de la dirección.
+  if (GOOGLE_KEY) {
+    for (const q of queryVariants(text)) {
+      const hit = await withTimeout(geocodeGoogle(q), 5000).catch(() => null);
+      if (hit && inColombia(hit)) return { ...hit, precision: "exact" };
+    }
+  }
+  // 1b. Photon y Nominatim (gratis): solo sin clave o en desarrollo.
+  if (!googleOnly) {
+    for (const q of queryVariants(text)) {
+      const hit = await withTimeout(searchPhoton(q, near).then((r) => r[0]?.coords ?? null), 5000).catch(() => null);
+      if (hit && inColombia(hit)) return { ...hit, precision: "exact" };
+    }
+    const nom = await withTimeout(nominatimSearch(queryVariants(text)[1] ?? text), 5000).catch(() => null);
+    if (nom && inColombia(nom)) return { ...nom, precision: "exact" };
+  }
   // 2. Referencias locales: cuadrícula de calles y carreras de Bogotá, localidad o barrio.
   const grid = mentionsOtherCity(text) ? null : bogotaGrid(text);
   if (grid) return { ...grid, precision: "approx" };
@@ -175,6 +207,7 @@ export async function reverseGeocode(c: LatLng): Promise<Place> {
       if (isDenied(e)) googleOff.geocode = true;
     }
   }
+  if (googleOnly) return { ...c, label: `${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}` };
   return reverseNominatim(c);
 }
 
@@ -205,6 +238,8 @@ export async function fetchRoute(from: LatLng, to: LatLng): Promise<LatLng[]> {
       if (isDenied(e)) googleOff.directions = true;
     }
   }
+  // En producción con clave no se usa el servidor demo de OSRM: si Google falla, línea recta (LiveTripMap la punteará).
+  if (googleOnly) return straight;
   try {
     const d = await withTimeout(getJson<{ routes?: { geometry: { coordinates: [number, number][] } }[] }>(
       `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson`, { headers: UA }), 8000);
