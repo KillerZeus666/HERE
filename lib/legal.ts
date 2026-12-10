@@ -40,8 +40,9 @@ export const PRIVACY: LegalSection[] = [
   {
     title: "3. Ubicación: solo durante viajes activos",
     body: [
-      "HERE usa tu ubicación únicamente mientras tienes un viaje activo, y solo con la app abierta: no la registramos en segundo plano ni fuera de un viaje.",
-      "Durante el viaje la compartimos con tu círculo de confianza y, si activas una alerta, la incluimos en el mensaje de ayuda. Al terminar el viaje dejamos de leerla.",
+      "HERE usa tu ubicación únicamente mientras tienes un viaje activo. Nunca la registramos fuera de un viaje.",
+      "Si nos das el permiso «Siempre» («Permitir todo el tiempo» en Android), seguimos compartiendo tu ubicación aunque bloquees el celular o cambies de app, para que tu círculo no te pierda de vista. En Android verás una notificación fija mientras eso pasa. Si no lo das, solo la compartimos con la app abierta.",
+      "Durante el viaje la compartimos con tu círculo de confianza y con quien te acompaña y, si activas una alerta, la incluimos en el mensaje de ayuda. Al terminar el viaje (o al cerrar sesión) dejamos de leerla. Si te quedas sin señal, guardamos los puntos en tu celular y los enviamos al recuperarla.",
       "Al elegir un lugar en el mapa podemos leer tu posición actual una sola vez para centrar el mapa; ese dato no se guarda.",
       "Puedes negar o retirar el permiso en los ajustes del teléfono. Sin él, HERE no puede compartir tu recorrido en vivo.",
     ],

@@ -354,6 +354,14 @@ export async function pushLocation(tripId: string, c: { lat: number; lng: number
   ok(await supabase.from("trip_locations").insert({ trip_id: tripId, lat: c.lat, lng: c.lng, accuracy: c.accuracy ?? null }));
 }
 
+/** Varios puntos de una vez (cola del rastreo en segundo plano), con la hora en que se tomó cada uno. */
+export async function pushLocations(tripId: string, points: { lat: number; lng: number; accuracy?: number | null; at: number }[]) {
+  if (!points.length) return;
+  ok(await supabase.from("trip_locations").insert(points.map((p) => ({
+    trip_id: tripId, lat: p.lat, lng: p.lng, accuracy: p.accuracy ?? null, recorded_at: new Date(p.at).toISOString(),
+  }))));
+}
+
 export async function sendAlert(tripId: string, c?: { lat: number; lng: number } | null) {
   ok(await supabase.from("alerts").insert({ trip_id: tripId, lat: c?.lat ?? null, lng: c?.lng ?? null }));
 }

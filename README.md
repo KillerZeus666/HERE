@@ -61,6 +61,7 @@ lib/
   avatars.ts               avatares ilustrados (código here-avatar:v1:…)
   notifications.ts         bandeja de notificaciones en la app (Realtime)
   legal.ts                 textos legales (completar los datos del Responsable antes de publicar)
+  backgroundLocation.ts    tarea de GPS en segundo plano durante un viaje (cola sin red); se registra en _layout.tsx
   haptics.ts · useCooldown.ts
 supabase/
   migrations/              esquema, RLS, vistas, Storage, Realtime y RPC (en orden por fecha)
@@ -77,7 +78,10 @@ Copia `.env.example` a `.env` y pon la publishable key. El esquema, RLS, Storage
 
 - **Lugares** (`services/places.ts`): con `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` usa Google Places (New), Geocoding y Directions. Sin clave usa servicios gratuitos con límites de uso: Photon para autocompletar, Nominatim solo para la dirección del pin (su política prohíbe autocompletar) y el servidor demo de OSRM para la ruta (si falla, línea recta).
 - **Mapa** (`components/trips/LiveTripMap.tsx`): `react-native-maps` con el proveedor por defecto. En Expo Go para iOS es Apple Maps; Google Maps en iOS exige una versión de desarrollo propia.
-- **GPS**: solo en primer plano (Expo Go no permite segundo plano). El mapa propio se actualiza cada ~5 s; a `trip_locations` sube como mucho un punto cada 15 s o 30 m, y un trigger copia el último a `trip_positions` (`current_lat`, `current_lng`).
+- **GPS**: solo durante un viaje activo. El mapa propio se actualiza cada ~5 s; a `trip_locations` sube como mucho un punto cada 15 s o 30 m, y un trigger copia el último a `trip_positions` (`current_lat`, `current_lng`).
+  - **Segundo plano** (`lib/backgroundLocation.ts`, solo en build nativo): al iniciar el primer viaje la app explica por qué y pide el permiso «Siempre» una sola vez. Con él, una tarea de `expo-task-manager` sigue subiendo puntos con la pantalla bloqueada (en Android con una notificación fija) y se detiene al terminar el viaje, al cerrar sesión o si el viaje se cerró en otro lado. Sin red, los puntos se guardan en el teléfono (máx. ~1 h) y se envían al recuperarla con su hora real.
+  - **Sin permiso «Siempre» o en Expo Go**: sube los puntos solo con la app abierta, como antes.
+  - La sesión se guarda en el llavero con accesibilidad «después del primer desbloqueo» para que la tarea pueda leerla con la pantalla bloqueada.
 - **Privacidad**: la posición y el historial solo los ven la dueña, su círculo y quien la acompaña (migración `20261210000001_trip_geo.sql`), nunca toda la Red HERE.
 
 ## Compilar APK / build nativo
@@ -112,7 +116,9 @@ Perfil `preview` sugerido en `eas.json` para un `.apk` instalable directamente:
 - **KYC automático:** proveedor (Truora, Metamap o Veriff) en lugar de la revisión manual.
 - **Envío automático de avisos por WhatsApp/push:** Edge Function. Hoy los avisos quedan registrados en `contact_notifications` y el SOS abre WhatsApp con el mensaje listo para la contacta principal.
 - **SMTP propio** para que el correo traiga el código OTP en lugar del enlace (ver `supabase/README.md`).
-- **Ubicación en segundo plano:** `expo-task-manager` + `expo-location` (`startLocationUpdatesAsync`) para seguir subiendo puntos con la pantalla bloqueada. En `app.json`: `ios.infoPlist.UIBackgroundModes: ["location"]`, texto de `locationAlwaysAndWhenInUsePermission` en el plugin de `expo-location` (`isIosBackgroundLocationEnabled` / `isAndroidBackgroundLocationEnabled`) y el permiso `ACCESS_BACKGROUND_LOCATION` en Android. Solo funciona en un build nativo y Google Play pide justificar el uso en su formulario de permisos.
+- **Ubicación en segundo plano:** implementada; falta probarla en un build de desarrollo (`eas build --profile development`) en iOS y Android con la pantalla bloqueada 10 min, medir la batería durante 1 h de viaje y documentarla. Al publicar:
+  - *Google Play* (formulario de permisos de ubicación en segundo plano): «HERE es una app de seguridad para mujeres que comparten sus viajes en taxi o aplicaciones de transporte con su círculo de confianza. Durante un viaje activo, y solo entonces, la app envía la ubicación de la usuaria a sus contactos para que puedan seguir el recorrido y ayudarla si activa una alerta. Las usuarias bloquean el celular durante el viaje, por eso hace falta la ubicación en segundo plano. Se detiene al terminar el viaje y se muestra una notificación fija mientras está activa.» Adjuntar un video corto del flujo (explicación previa → permiso → notificación → fin del viaje).
+  - *App Store* (notas para la revisión): explicar que la ubicación «Siempre» solo se usa durante un viaje activo para compartirlo con el círculo de confianza, que la flecha de ubicación aparece en la barra de estado mientras tanto y que se apaga al terminar el viaje.
 - **Notificaciones push remotas:** `expo-notifications` (aún no instalado). Registrar el `expo_push_token` en `profiles` (columna nueva) y enviar push desde una Edge Function o trigger al iniciar un viaje y en alertas SOS. Requiere credenciales FCM (Android) y APNs (iOS) en EAS.
 - **Alertas automáticas por demora y batería:** hoy el ajuste "Si no confirmo mi llegada" (`trusted_contacts.checkin`) solo avisa cuando ella confirma la llegada, y "Ver mi batería" (`trusted_contacts.battery`) se guarda pero no envía nada. Falta un cron en el servidor (`pg_cron` o Edge Function programada) que avise si no confirma 15 min después de la hora estimada, y enviar el nivel de batería (`expo-battery`) durante el viaje cuando `battery` esté activo.
 - **API Key de Google Maps** (`EXPO_PUBLIC_GOOGLE_MAPS_API_KEY`): activar Places API (New), Geocoding y Directions, restringir la clave a esas APIs y a los identificadores de la app, y dejar de depender de Photon, Nominatim y el servidor demo de OSRM. Para que el mapa use Google en Android, agregar además `android.config.googleMaps.apiKey` en `app.json`.
