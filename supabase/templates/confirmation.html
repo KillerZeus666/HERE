@@ -1,4 +1,45 @@
-<h2>Bienvenida a HERE</h2>
-<p>Escribe este código en la app para confirmar tu correo:</p>
-<p style="font-size:32px;font-weight:700;letter-spacing:8px">{{ .Token }}</p>
-<p>Vence en 10 minutos. Si no fuiste tú, ignora este correo.</p>
+<!doctype html>
+<!-- Supabase → Authentication → Emails → Confirm signup. Asunto: "Bienvenida a HERE: tu código es {{ .Token }}"
+     Sin {{ .ConfirmationURL }} a propósito: así el correo lleva solo el código y no un enlace. -->
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Bienvenida a HERE</title>
+</head>
+<body style="margin:0;padding:0;background:#FDF2F8;">
+  <div style="display:none;max-height:0;overflow:hidden;">Tu código para confirmar tu correo en HERE es {{ .Token }}. Vence en 10 minutos.</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#FDF2F8;">
+    <tr>
+      <td align="center" style="padding:32px 16px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:480px;background:#FFFFFF;border:1px solid #FBCFE8;border-radius:20px;">
+          <tr>
+            <td style="padding:32px 32px 8px 32px;font-family:Arial,Helvetica,sans-serif;font-size:28px;font-weight:700;letter-spacing:1px;">
+              <span style="color:#E0449A;">HER</span><span style="color:#2A0E25;">E</span>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:8px 32px 0 32px;font-family:Arial,Helvetica,sans-serif;color:#111827;">
+              <h1 style="margin:0 0 8px 0;font-size:22px;line-height:28px;font-weight:700;">¡Bienvenida a HERE!</h1>
+              <p style="margin:0;font-size:15px;line-height:22px;color:#4B5563;">Escribe este código en la app para confirmar tu correo y seguir con tu registro.</p>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding:24px 32px;">
+              <div style="display:inline-block;background:#FCE7F3;border-radius:16px;padding:16px 24px;font-family:'Courier New',Courier,monospace;font-size:36px;line-height:40px;font-weight:700;letter-spacing:10px;color:#9D174D;">{{ .Token }}</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:0 32px 32px 32px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:21px;color:#4B5563;">
+              <p style="margin:0 0 12px 0;">El código vence en <strong style="color:#111827;">10 minutos</strong> y solo sirve una vez.</p>
+              <p style="margin:0;">Si no te registraste en HERE, ignora este correo: no se creará ninguna cuenta sin este código.</p>
+            </td>
+          </tr>
+        </table>
+        <p style="margin:16px 0 0 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:18px;color:#6B7280;">HERE · Cada viaje acompañado. Este correo se envió a {{ .Email }}.</p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

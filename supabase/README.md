@@ -43,15 +43,63 @@ Las fotos se ven en Storage → `verification-docs` → carpeta con el id de la 
 
 ## Correo con código de 6 dígitos
 
-El código ya está configurado en 6 dígitos y vence en 10 minutos. En el plan gratuito, Supabase
-**no deja editar las plantillas de correo** con su servidor de correo por defecto, así que el correo
-llega con un enlace. La app acepta las dos formas: el código y el enlace, que abre la app
-(`here://auth-callback`).
+El código ya está configurado en 6 dígitos y vence en 10 minutos. Con el servidor de correo por
+defecto de Supabase **no se pueden editar las plantillas** (el correo llega con un enlace), solo se
+envían unos pocos correos por hora y el remitente genérico cae en spam. Por eso hace falta un SMTP
+propio. La app acepta las dos formas, el código y el enlace (`here://auth-callback`), así que nada se
+rompe mientras se configura.
 
-Para que llegue el código: configura un SMTP propio (Authentication → Emails → SMTP, por ejemplo
-Resend o Brevo, que tienen planes gratuitos) y pega `templates/magic_link.html` en **Magic Link** y
-`templates/confirmation.html` en **Confirm signup**. El SMTP por defecto también limita el envío a
-unos pocos correos por hora.
+### 1. Proveedor y dominio
+
+Cualquier proveedor SMTP sirve (Resend, Brevo, Amazon SES). Con **Resend** como ejemplo:
+
+1. Crea la cuenta y agrega el dominio de envío (mejor un subdominio, p. ej. `mail.tudominio.co`, para
+   no afectar el correo del dominio principal).
+2. Copia en el DNS los registros que te da el proveedor y espera a que salgan verificados:
+   - **SPF** (TXT): autoriza al proveedor a enviar por tu dominio.
+   - **DKIM** (TXT o CNAME): firma los correos.
+   - **DMARC** (TXT en `_dmarc.tudominio.co`): empieza con `v=DMARC1; p=none; rua=mailto:dmarc@tudominio.co`
+     y, cuando los reportes salgan limpios, súbelo a `p=quarantine`.
+3. Crea una API key solo de envío. Es la contraseña SMTP: **no la guardes en el repositorio**.
+
+### 2. SMTP en Supabase
+
+Authentication → Emails → **SMTP Settings** → *Enable custom SMTP*:
+
+| Campo | Valor (Resend) |
+|---|---|
+| Sender email | `no-reply@mail.tudominio.co` |
+| Sender name | `HERE` |
+| Host / Port | `smtp.resend.com` / `465` |
+| Username | `resend` |
+| Password | la API key del paso anterior |
+
+### 3. Plantillas
+
+Authentication → Emails → **Templates**. Pega el HTML completo de cada archivo:
+
+| Plantilla | Archivo | Asunto |
+|---|---|---|
+| Magic Link (inicio de sesión) | `templates/magic_link.html` | `Tu código de HERE: {{ .Token }}` |
+| Confirm signup (registro) | `templates/confirmation.html` | `Bienvenida a HERE: tu código es {{ .Token }}` |
+
+Las plantillas no incluyen `{{ .ConfirmationURL }}` a propósito: sin enlace, Supabase manda solo el código.
+
+### 4. Límites
+
+- Authentication → Providers → Email: **Email OTP Expiration** = `600` s (10 min) y **Email OTP Length** = `6`.
+- Authentication → **Rate Limits**: sube *Rate limit for sending emails* (con SMTP propio deja de estar
+  fijo; p. ej. `100` por hora, según el plan del proveedor). Deja el intervalo mínimo entre correos a la
+  misma dirección en `60` s.
+- La app espera 60 s entre reenvíos (`useCooldown(60)` en `login.tsx` y `register.tsx`). Si Supabase
+  frena el envío, `sendCode()` en `services/api.ts` lo traduce a un mensaje en español y la cuenta
+  regresiva toma los segundos que pide el servidor.
+
+### 5. Prueba
+
+Envía un código de inicio de sesión y uno de registro a cuentas de **Gmail, Outlook e iCloud**:
+deben llegar en menos de un minuto a la bandeja de entrada (no a spam), mostrar el código y funcionar
+en la app. Si alguno cae en spam, revisa en la cabecera del correo que SPF, DKIM y DMARC digan `pass`.
 
 ## Borrar la semilla de demostración
 

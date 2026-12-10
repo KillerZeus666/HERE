@@ -7,6 +7,7 @@ import { Button, Input, Screen, ScreenHeader } from "@/components/ui";
 import { COUNTRIES } from "@/lib/plates";
 import { useApp } from "@/lib/store";
 import { useCooldown } from "@/lib/useCooldown";
+import { CodeRateLimitError } from "@/services/api";
 import type { CountryCode } from "@/lib/types";
 
 const errMsg = (e: unknown) => (e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : "Intenta de nuevo.");
@@ -22,13 +23,17 @@ export default function Register() {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const cooldown = useCooldown(30);
+  // 60 s entre envíos, igual que el intervalo mínimo de Supabase Auth.
+  const cooldown = useCooldown(60);
 
   const send = async () => {
     if (cooldown.active) return;
     setBusy(true); setError("");
     try { await sendCode(email, "signup", { name, phone, country: cc }); setStep(2); cooldown.start(); }
-    catch (e) { setError(errMsg(e)); }
+    catch (e) {
+      if (e instanceof CodeRateLimitError) cooldown.start(e.retryAfter);
+      setError(errMsg(e));
+    }
     finally { setBusy(false); }
   };
   // Al confirmar el código, AuthGate la lleva a verificar su documento.
