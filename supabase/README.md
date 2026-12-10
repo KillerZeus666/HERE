@@ -13,6 +13,35 @@ Las migraciones de `migrations/` ya están aplicadas y registradas en el proyect
 | `trip_geo` | Coordenadas de origen/destino y `trip_positions` (posición en vivo solo para dueña, círculo y acompañantes) |
 | `avatars_trip_cards` | `profiles.avatar_url`, bucket público `avatars` (`{uid}/…`, escribe solo la dueña) y `network_trips` con avatar, calificación del conductor, duración estimada y caras de acompañantes |
 
+| `overdue_battery` | `trips.eta_at` y `overdue_notified_at`, aviso `overdue` (demora en la llegada) con `pg_cron` cada minuto, y tabla `trip_battery` (solo la ven la dueña y su círculo con «Ver mi batería»). **Pendiente de aplicar.** |
+
+## Aviso por demora en la llegada
+
+- `trips.eta_at` se calcula al iniciar el viaje con la misma fórmula de `network_trips` (sin coordenadas no hay
+  hora estimada ni aviso). Si `eta_at` cambia, `overdue_notified_at` vuelve a `null`.
+- La tarea `notify-overdue-trips` de `pg_cron` corre cada minuto `private.notify_overdue_trips()`. Si un viaje
+  sigue en `route` 15 min después de `eta_at`, crea **un solo** aviso `overdue` para los contactos con
+  `checkin`: en `contact_notifications` para todos y en la bandeja (`notifications`) para quienes tienen cuenta HERE.
+  Los viajes en `alert` no reciben este aviso (el círculo ya recibió la alerta). Tampoco los que vencieron hace
+  más de 6 h (viajes olvidados sin cerrar).
+- Requiere la extensión **pg_cron** (Database → Extensions). La migración la activa y programa la tarea.
+
+```sql
+-- ¿Está programada y corriendo?
+select jobname, schedule, active from cron.job where jobname = 'notify-overdue-trips';
+select status, return_message, start_time from cron.job_run_details
+where jobid = (select jobid from cron.job where jobname = 'notify-overdue-trips')
+order by start_time desc limit 5;
+```
+
+## Batería durante el viaje
+
+Si algún contacto tiene «Ver mi batería», la app reporta el nivel en `trip_battery`: al iniciar el viaje,
+cada 5 min, al cambiar 5 puntos o más y al bajar del 15 %. Va en su propia tabla y no en `trips`, porque
+`trips` lo puede leer toda la Red HERE cuando el viaje es público. La leen solo la dueña y los contactos con
+cuenta HERE que tienen `battery` activo (`private.can_view_battery`), y la escribe solo la dueña con el
+viaje en curso.
+
 ## Aprobar a una usuaria (cédula + selfie)
 
 **Desde el SQL Editor** (reemplaza el correo):

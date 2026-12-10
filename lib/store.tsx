@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, AppState as RNAppState, Linking, Platform } from "react-native";
 import * as ExpoLinking from "expo-linking";
+import * as Battery from "expo-battery";
 import * as Location from "expo-location";
 import type { Session } from "@supabase/supabase-js";
 import { sessionFromUrl, supabase } from "./supabase";
@@ -204,6 +205,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     })().catch(() => {});
     return () => { cancelled = true; sub?.remove(); setMyPosition(null); };
   }, [tripId]);
+
+  // ── batería durante el viaje: solo si algún contacto tiene "Ver mi batería". Se reporta al iniciar, cada 5 min,
+  // al cambiar 5 puntos o más y al bajar del 15 %. La tabla trip_battery solo la leen ella y esos contactos (RLS).
+  const shareBattery = contacts.some((c) => c.battery);
+  useEffect(() => {
+    if (!tripId || !shareBattery || Platform.OS === "web") return;
+    let last: number | null = null;
+    let cancelled = false;
+    let sub: { remove: () => void } | null = null;
+    const report = async (level?: number) => {
+      const l = level ?? await Battery.getBatteryLevelAsync();
+      if (cancelled || l < 0) return; // -1: el sistema no lo sabe (simulador)
+      const pct = Math.round(l * 100);
+      const state = await Battery.getBatteryStateAsync().catch(() => Battery.BatteryState.UNKNOWN);
+      last = pct;
+      await api.reportBattery(tripId, pct, state === Battery.BatteryState.CHARGING || state === Battery.BatteryState.FULL);
+    };
+    (async () => {
+      if (!(await Battery.isAvailableAsync()) || cancelled) return;
+      await report();
+      sub = Battery.addBatteryLevelListener(({ batteryLevel }) => {
+        const pct = Math.round(batteryLevel * 100);
+        if (last == null || Math.abs(pct - last) >= 5 || (pct < 15 && last >= 15)) report(batteryLevel).catch(() => {});
+      });
+    })().catch(() => {});
+    const every = setInterval(() => { report().catch(() => {}); }, 5 * 60_000);
+    return () => { cancelled = true; clearInterval(every); sub?.remove(); };
+  }, [tripId, shareBattery]);
 
   // ── acciones
   const sendCode = useCallback(async (email: string, mode: "signup" | "login", p?: { name: string; phone: string; country: CountryCode }) => {

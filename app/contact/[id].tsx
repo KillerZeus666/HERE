@@ -40,6 +40,7 @@ const EVENT: Record<ContactEvent["kind"], { label: (n: string) => string; color:
   watch: { label: (n) => `${n} te acompañó en el viaje`, color: "#7C3AED", bg: "#EDE9FE", icon: HeartHandshake },
   arrival: { label: (n) => `${n} supo que llegaste bien`, color: "#047857", bg: "#D1FAE5", icon: Check },
   alert: { label: (n) => `${n} recibió tu alerta`, color: "#DC2626", bg: "#FEE2E2", icon: ShieldAlert },
+  overdue: { label: (n) => `${n} supo que no confirmaste tu llegada`, color: "#B45309", bg: "#FEF3C7", icon: Clock },
 };
 
 /** Perfil privado de un contacto del círculo: acciones rápidas, avisos, palabra clave e historial juntas. */
@@ -216,11 +217,12 @@ export default function ContactProfile() {
         <View style={CARD} className="mx-5 rounded-[18px] bg-white px-4 dark:bg-night-card">
           <SettingRow icon={<Navigation size={17} color={PINK} />} bg="#FCE7F3" title="Aviso al iniciar viaje" sub="Le llega tu ruta en vivo."
             value={c.autoNotify} onChange={(v) => set({ autoNotify: v })} />
-          <SettingRow icon={<Clock size={17} color="#B45309" />} bg="#FEF3C7" title="Si no confirmo mi llegada" sub="Le avisamos 15 min después de tu hora estimada."
+          <SettingRow icon={<Clock size={17} color="#B45309" />} bg="#FEF3C7" title="Si no confirmo mi llegada" sub="Le avisamos si 15 min después de tu hora estimada aún no confirmas que llegaste."
             value={c.checkin} onChange={(v) => set({ checkin: v })} />
           <SettingRow icon={<Moon size={17} color="#6D28D9" />} bg="#EDE9FE" title="Solo de noche" sub="Entre 9 p. m. y 6 a. m."
             value={c.nightOnly} onChange={(v) => set({ nightOnly: v })} />
-          <SettingRow icon={<BatteryMedium size={17} color="#047857" />} bg="#D1FAE5" title="Ver mi batería" sub="Si tu celular se apaga, sabrá por qué."
+          <SettingRow icon={<BatteryMedium size={17} color="#047857" />} bg="#D1FAE5" title="Ver mi batería"
+            sub={c.isHereUser ? "Ve tu porcentaje de batería durante tus viajes: si tu celular se apaga, sabrá por qué." : `Ve tu batería durante tus viajes cuando ${first} tenga HERE.`}
             value={c.battery} onChange={(v) => set({ battery: v })} last />
         </View>
 

@@ -62,7 +62,7 @@ export interface TripCompanion extends Companion {
   placeholder?: boolean;
 }
 
-export type NotificationKind = "companion" | "trip_started" | "alert" | "arrival" | "verification";
+export type NotificationKind = "companion" | "trip_started" | "alert" | "arrival" | "verification" | "overdue";
 export interface AppNotification {
   id: string;
   kind: NotificationKind;
@@ -158,7 +158,7 @@ export interface Contact {
 /** Evento del historial juntas con un contacto. */
 export interface ContactEvent {
   id: string;
-  kind: "start" | "arrival" | "alert" | "watch";
+  kind: "start" | "arrival" | "alert" | "watch" | "overdue";
   at: number;
   tripId?: string;
   from?: string;
@@ -184,6 +184,15 @@ export interface Trip {
   alert: boolean;
   /** Dueña del viaje. */
   ownerId?: string;
+  /** Hora estimada de llegada (la calcula la base al iniciar; sin coordenadas no hay). */
+  etaAt?: number;
+}
+
+/** Último nivel de batería reportado durante un viaje (solo lo ven la dueña y su círculo con "Ver mi batería"). */
+export interface TripBattery {
+  level: number;
+  charging: boolean;
+  at: number;
 }
 
 export interface UserProfile {
