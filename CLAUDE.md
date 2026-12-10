@@ -11,7 +11,7 @@ HERE es una app móvil de seguridad para mujeres en Colombia: comparten sus viaj
 - **App:** React Native + Expo (SDK 58) + Expo Router (rutas tipadas), TypeScript estricto y NativeWind (Tailwind).
 - **Estado global:** React Context en `lib/store.tsx` (`useApp()`). No hay Zustand ni Redux: no los agregues sin pedirlo.
 - **Backend:** Supabase. Auth por OTP al correo, PostgreSQL con RLS y vistas `security_invoker`, Realtime y Storage (buckets `avatars`, público, y `verification-docs`, privado).
-- **Mapas:** `react-native-maps` + `services/places.ts` (Google si hay `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY`; si no, Photon, Nominatim y OSRM).
+- **Mapas:** `react-native-maps` + `services/places.ts` (Google si hay `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY`, y en producción solo Google; sin clave o en desarrollo, Photon, Nominatim y OSRM). La clave del mapa de Android (`GOOGLE_MAPS_ANDROID_API_KEY`) la inyecta `app.config.ts` al compilar: ninguna clave va en el repositorio.
 
 ## Estructura
 

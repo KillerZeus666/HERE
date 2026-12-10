@@ -75,8 +75,22 @@ Copia `.env.example` a `.env` y pon la publishable key. El esquema, RLS, Storage
 
 ## Mapas y ubicación
 
-- **Lugares** (`services/places.ts`): con `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` usa Google Places (New), Geocoding y Directions. Sin clave usa servicios gratuitos con límites de uso: Photon para autocompletar, Nominatim solo para la dirección del pin (su política prohíbe autocompletar) y el servidor demo de OSRM para la ruta (si falla, línea recta).
-- **Mapa** (`components/trips/LiveTripMap.tsx`): `react-native-maps` con el proveedor por defecto. En Expo Go para iOS es Apple Maps; Google Maps en iOS exige una versión de desarrollo propia.
+- **Lugares** (`services/places.ts`): con `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` usa Google Places (New) con tokens de sesión (autocompletado + detalle se cobran como una sola sesión), Geocoding y Directions.
+  - **Producción con clave:** solo Google. Si Google falla, la app sigue sin servicios externos: sin sugerencias, el pin con sus coordenadas y la ruta en línea recta.
+  - **Sin clave o en desarrollo:** respaldo gratuito con límites de uso: Photon para autocompletar, Nominatim solo para la dirección del pin (su política prohíbe autocompletar) y el servidor demo de OSRM para la ruta (si falla, línea recta).
+- **Mapa** (`components/trips/LiveTripMap.tsx`): `react-native-maps` con el proveedor por defecto: Google Maps en Android y Apple Maps en iOS (no necesita clave). En un build nativo de Android el mapa necesita `GOOGLE_MAPS_ANDROID_API_KEY`, que `app.config.ts` pasa al plugin de `react-native-maps` al compilar; sin ella sale gris. Expo Go trae su propia clave.
+
+### Claves de Google Maps (producción)
+
+1. **Google Cloud:** crea un proyecto con facturación y activa *Places API (New)*, *Geocoding API*, *Directions API* y *Maps SDK for Android*. En Facturación → Presupuestos y alertas, crea un presupuesto mensual con alertas al 50 %, 90 % y 100 %.
+2. **Clave de servicios** (`EXPO_PUBLIC_GOOGLE_MAPS_API_KEY`): restricción de API solo a Places API (New), Geocoding API y Directions API. Viaja dentro de la app, así que la restricción por API es la principal defensa. Pon además cuotas diarias por API (APIs y servicios → Cuotas) para acotar el gasto si alguien la extrae. Si el uso crece, conviene moverla a una Edge Function que haga de proxy.
+3. **Clave del mapa** (`GOOGLE_MAPS_ANDROID_API_KEY`): restricción de aplicación *Android* con el package `co.here.app` y el SHA-1 del certificado de firma (`eas credentials` → Android → muestra el SHA-1; agrega también el de Google Play si publicas con App Signing). Restricción de API: solo *Maps SDK for Android*.
+4. **EAS:** carga ambas para los perfiles `preview` y `production` (nunca en el repositorio):
+   ```bash
+   eas env:create --name EXPO_PUBLIC_GOOGLE_MAPS_API_KEY --value "…" --environment preview --environment production --visibility sensitive
+   eas env:create --name GOOGLE_MAPS_ANDROID_API_KEY --value "…" --environment preview --environment production --visibility secret
+   ```
+5. **Prueba** en un build de producción: autocompletado, dirección del pin y ruta en Bogotá, Medellín y Cali; el mapa de Android sin pantalla gris.
 - **GPS**: solo en primer plano (Expo Go no permite segundo plano). El mapa propio se actualiza cada ~5 s; a `trip_locations` sube como mucho un punto cada 15 s o 30 m, y un trigger copia el último a `trip_positions` (`current_lat`, `current_lng`).
 - **Privacidad**: la posición y el historial solo los ven la dueña, su círculo y quien la acompaña (migración `20261210000001_trip_geo.sql`), nunca toda la Red HERE.
 
@@ -102,7 +116,7 @@ Perfil `preview` sugerido en `eas.json` para un `.apk` instalable directamente:
 }
 ```
 
-- **Variables de entorno:** `.env` no se sube a EAS. Crea `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY` y `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` con `eas env:create` (o en expo.dev → Environment variables) para cada perfil.
+- **Variables de entorno:** `.env` no se sube a EAS. Crea `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_ANON_KEY`, `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` y `GOOGLE_MAPS_ANDROID_API_KEY` con `eas env:create` (o en expo.dev → Environment variables) para cada perfil (ver *Claves de Google Maps*).
 - **Android (sin costo):** `eas build --platform android --profile preview` genera un `.apk` que se descarga e instala en el teléfono (con la cuenta gratuita de Expo, en la cola gratuita). Para Google Play: `eas build --platform android --profile production` (genera `.aab`) y `eas submit --platform android` (cuenta de Google Play Console, pago único).
 - **iOS (TestFlight / App Store):** requiere cuenta de Apple Developer (pago anual). `eas build --platform ios --profile production` y luego `eas submit --platform ios` lo sube a App Store Connect, donde queda disponible en TestFlight y se envía a revisión.
 - **Build de desarrollo:** `eas build --profile development` + `npx expo start --dev-client` para probar módulos nativos (segundo plano, push) con recarga en caliente.
