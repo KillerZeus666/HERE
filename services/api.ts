@@ -411,8 +411,20 @@ export function subscribeTripLocations(tripId: string, onPoint: (p: Position) =>
   return () => { void supabase.removeChannel(ch); };
 }
 
-export async function pushLocation(tripId: string, c: { lat: number; lng: number; accuracy?: number | null }) {
-  ok(await supabase.from("trip_locations").insert({ trip_id: tripId, lat: c.lat, lng: c.lng, accuracy: c.accuracy ?? null }));
+export interface LocationPoint { lat: number; lng: number; accuracy?: number | null; /** ms; sin él, la hora del servidor */ at?: number }
+
+export async function pushLocation(tripId: string, c: LocationPoint) {
+  await pushLocations(tripId, [c]);
+}
+
+/** Varios puntos de una vez (la cola guardada sin red), del más viejo al más nuevo. */
+export async function pushLocations(tripId: string, points: LocationPoint[]) {
+  if (!points.length) return;
+  const rows = [...points].sort((a, b) => (a.at ?? 0) - (b.at ?? 0)).map((c) => ({
+    trip_id: tripId, lat: c.lat, lng: c.lng, accuracy: c.accuracy ?? null,
+    ...(c.at ? { recorded_at: new Date(c.at).toISOString() } : {}),
+  }));
+  ok(await supabase.from("trip_locations").insert(rows));
 }
 
 // ───────────────────────────────────────────── batería durante el viaje

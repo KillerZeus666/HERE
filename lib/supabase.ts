@@ -12,16 +12,21 @@ if (!url || !anonKey) throw new Error("Faltan EXPO_PUBLIC_SUPABASE_URL y EXPO_PU
  * SecureStore admite ~2 KB por valor y la sesión pesa más, así que se parte en trozos.
  */
 const CHUNK = 1800;
+/**
+ * Legible desde el primer desbloqueo tras encender el teléfono y solo en este dispositivo (no va a copias
+ * de seguridad): así el GPS en segundo plano puede subir la ubicación con la pantalla bloqueada.
+ */
+const KEYCHAIN = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 const safeKey = (k: string) => k.replace(/[^A-Za-z0-9._-]/g, "_");
 
 const secureStorage = {
   async getItem(key: string) {
     const k = safeKey(key);
-    const n = Number(await SecureStore.getItemAsync(`${k}.n`));
+    const n = Number(await SecureStore.getItemAsync(`${k}.n`, KEYCHAIN));
     if (!n) return null;
     let out = "";
     for (let i = 0; i < n; i++) {
-      const part = await SecureStore.getItemAsync(`${k}.${i}`);
+      const part = await SecureStore.getItemAsync(`${k}.${i}`, KEYCHAIN);
       if (part == null) return null;
       out += part;
     }
@@ -29,17 +34,17 @@ const secureStorage = {
   },
   async setItem(key: string, value: string) {
     const k = safeKey(key);
-    const old = Number(await SecureStore.getItemAsync(`${k}.n`)) || 0;
+    const old = Number(await SecureStore.getItemAsync(`${k}.n`, KEYCHAIN)) || 0;
     const n = Math.ceil(value.length / CHUNK);
-    for (let i = 0; i < n; i++) await SecureStore.setItemAsync(`${k}.${i}`, value.slice(i * CHUNK, (i + 1) * CHUNK));
-    for (let i = n; i < old; i++) await SecureStore.deleteItemAsync(`${k}.${i}`);
-    await SecureStore.setItemAsync(`${k}.n`, String(n));
+    for (let i = 0; i < n; i++) await SecureStore.setItemAsync(`${k}.${i}`, value.slice(i * CHUNK, (i + 1) * CHUNK), KEYCHAIN);
+    for (let i = n; i < old; i++) await SecureStore.deleteItemAsync(`${k}.${i}`, KEYCHAIN);
+    await SecureStore.setItemAsync(`${k}.n`, String(n), KEYCHAIN);
   },
   async removeItem(key: string) {
     const k = safeKey(key);
-    const n = Number(await SecureStore.getItemAsync(`${k}.n`)) || 0;
-    for (let i = 0; i < n; i++) await SecureStore.deleteItemAsync(`${k}.${i}`);
-    await SecureStore.deleteItemAsync(`${k}.n`);
+    const n = Number(await SecureStore.getItemAsync(`${k}.n`, KEYCHAIN)) || 0;
+    for (let i = 0; i < n; i++) await SecureStore.deleteItemAsync(`${k}.${i}`, KEYCHAIN);
+    await SecureStore.deleteItemAsync(`${k}.n`, KEYCHAIN);
   },
 };
 

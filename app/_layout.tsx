@@ -8,6 +8,8 @@ import { Figtree_400Regular, Figtree_500Medium, Figtree_600SemiBold, Figtree_700
 import { CormorantGaramond_700Bold_Italic } from "@expo-google-fonts/cormorant-garamond";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AppProvider, useApp } from "@/lib/store";
+// Define la tarea del GPS en segundo plano: debe existir antes de que el sistema la despierte.
+import "@/lib/backgroundLocation";
 
 SplashScreen.preventAutoHideAsync();
 

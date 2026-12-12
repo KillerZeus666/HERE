@@ -57,6 +57,7 @@ lib/
   rating.ts                promedio, etiquetas de reseña y color del vehículo
   phone.ts                 número internacional y formato "+57 310 123 4567"
   time.ts                  fechas en español
+  backgroundLocation.ts    GPS del viaje en segundo plano (tarea de expo-task-manager, cola sin red)
   push.ts                  notificaciones push: permiso, token de Expo, canales de Android y toque
   geo.ts · zones.ts        estimación de distancia/ETA y zonas conocidas de Bogotá
   avatars.ts               avatares ilustrados (código here-avatar:v1:…)
@@ -115,6 +116,6 @@ Perfil `preview` sugerido en `eas.json` para un `.apk` instalable directamente:
 > HERE solo usa servicios gratuitos: la verificación de identidad sigue siendo manual, los mapas usan Photon, Nominatim y OSRM, y el SOS abre WhatsApp con el mensaje listo (sin API de pago).
 
 - **SMTP propio** para que el correo traiga el código OTP en lugar del enlace (ver `supabase/README.md`).
-- **Ubicación en segundo plano:** `expo-task-manager` + `expo-location` (`startLocationUpdatesAsync`) para seguir subiendo puntos con la pantalla bloqueada. En `app.json`: `ios.infoPlist.UIBackgroundModes: ["location"]`, texto de `locationAlwaysAndWhenInUsePermission` en el plugin de `expo-location` (`isIosBackgroundLocationEnabled` / `isAndroidBackgroundLocationEnabled`) y el permiso `ACCESS_BACKGROUND_LOCATION` en Android. Solo funciona en un build nativo y Google Play pide justificar el uso en su formulario de permisos.
+- **Ubicación en segundo plano (pruebas y tiendas):** el código ya está (`lib/backgroundLocation.ts`, permisos en `app.json`). Falta probarlo en un build nativo con la pantalla bloqueada 10 min, medir la batería de una hora de viaje y preparar la justificación del permiso para Google Play (formulario de ubicación en segundo plano, con video) y la revisión de App Store. En Expo Go sigue solo el GPS de primer plano.
 - **Notificaciones push (configuración):** el código ya está (`lib/push.ts` y la migración `push_notifications`). Falta: `npx eas init` para el `projectId` de EAS, un proyecto gratuito de Firebase con su `google-services.json` y la clave FCM v1 subida con `eas credentials`, y un build nativo (Expo Go en Android no recibe push). En iPhone exige la cuenta de Apple Developer (pago anual).
 - **Datos del Responsable del Tratamiento:** completar `RESPONSIBLE` en `lib/legal.ts` (razón social, NIT, dirección, correo y teléfono), pedir la revisión de un abogado, correr `npm run legal:web` y activar GitHub Pages (rama `main`, carpeta `/docs`). Esas URL van en las fichas de App Store y Google Play. Eliminar la cuenta desde Mi perfil ya existe.
