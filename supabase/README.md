@@ -12,6 +12,7 @@ Las migraciones de `migrations/` ya están aplicadas y registradas en el proyect
 | `harden_api_surface` | Mueve las funciones internas al esquema `private` (fuera de la API) y deja las vistas como `security_invoker` |
 | `trip_geo` | Coordenadas de origen/destino y `trip_positions` (posición en vivo solo para dueña, círculo y acompañantes) |
 | `avatars_trip_cards` | `profiles.avatar_url`, bucket público `avatars` (`{uid}/…`, escribe solo la dueña) y `network_trips` con avatar, calificación del conductor, duración estimada y caras de acompañantes |
+| `overdue_battery` | `trips.eta_at` (hora estimada) y aviso `overdue` por demora con `pg_cron`; `trip_battery` (batería solo para la dueña y los contactos con "Ver mi batería") |
 
 ## Aprobar a una usuaria (cédula + selfie)
 
@@ -40,6 +41,25 @@ where user_id = (select id from auth.users where email = 'tu-correo@ejemplo.com'
 
 **Desde el panel:** Table Editor → `profiles` → cambia `verification_status` a `approved`.
 Las fotos se ven en Storage → `verification-docs` → carpeta con el id de la usuaria.
+
+## Aviso por demora (`pg_cron`)
+
+La migración `overdue_battery` activa la extensión `pg_cron` y programa el job `here-overdue-trips`
+cada minuto. Ejecuta `private.notify_overdue_trips()`: a los viajes en ruta que pasan 15 min de su
+`eta_at` sin "Ya llegué" les marca `overdue_notified_at` (un solo aviso por viaje) y crea el aviso
+`overdue` para los contactos con "Si no confirmo mi llegada". Si la usuaria toca "Suma 15 min", la
+hora se corre y el aviso se puede volver a enviar.
+
+```sql
+-- ¿Está programado y corriendo?
+select jobid, schedule, command, active from cron.job where jobname = 'here-overdue-trips';
+select status, return_message, start_time from cron.job_run_details
+where jobid = (select jobid from cron.job where jobname = 'here-overdue-trips')
+order by start_time desc limit 5;
+
+-- Pausarlo / quitarlo
+select cron.unschedule('here-overdue-trips');
+```
 
 ## Correo con código de 6 dígitos
 

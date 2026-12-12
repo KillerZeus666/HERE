@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ChevronRight, Clock, HeartHandshake, LogOut, MapPin, Route as RouteIcon, Timer, MessageCircle, Phone, ShieldAlert, ShieldCheck, Users } from "lucide-react-native";
+import { BatteryCharging, BatteryFull, BatteryLow, BatteryMedium, ChevronRight, Clock, HeartHandshake, Hourglass, LogOut, MapPin, Route as RouteIcon, Timer, MessageCircle, Phone, ShieldAlert, ShieldCheck, Users } from "lucide-react-native";
 import { BiometricButton } from "@/components/auth";
 import { AvatarFace, BackButton, Button, Card, Plate, Sheet, VerifiedSeal } from "@/components/ui";
 import { tap } from "@/lib/haptics";
@@ -10,8 +10,8 @@ import { estimateTrip, fmtKm, type TripEstimate } from "@/lib/geo";
 import { COUNTRIES } from "@/lib/plates";
 import { useApp } from "@/lib/store";
 import { colors } from "@/lib/theme";
-import { clock, minutesSince } from "@/lib/time";
-import type { LatLng, Position, Trip, TripCompanion } from "@/lib/types";
+import { ago, clock, minutesSince } from "@/lib/time";
+import type { LatLng, Position, Trip, TripBattery, TripCompanion } from "@/lib/types";
 import * as api from "@/services/api";
 import { resolvePlace, type ResolvedPlace } from "@/services/places";
 import { LiveTripMap } from "./LiveTripMap";
@@ -76,6 +76,29 @@ function GpsBadge({ pos, hint, approx }: { pos: Position | null; hint?: string; 
         </View>
       ) : null}
     </View>
+  );
+}
+
+/** Batería de la dueña del viaje: solo llega a los contactos con "Ver mi batería" (RLS de trip_battery). */
+function BatteryCard({ who, battery }: { who: string; battery: TripBattery }) {
+  const low = battery.level < 15 && !battery.charging;
+  const Icon = battery.charging ? BatteryCharging : battery.level < 15 ? BatteryLow : battery.level < 60 ? BatteryMedium : BatteryFull;
+  const ink = low ? colors.badInk : colors.okInk;
+  const when = ago(new Date(battery.at).toISOString());
+  return (
+    <Card tone={low ? "alert" : "default"}>
+      <View accessible accessibilityLabel={`Batería de ${who}: ${battery.level} %${battery.charging ? ", cargando" : ""}. Último reporte ${when}.`} className="flex-row items-center gap-3">
+        <View className={`h-10 w-10 items-center justify-center rounded-[12px] ${low ? "bg-badSoft" : "bg-okSoft"}`}><Icon size={20} color={ink} /></View>
+        <View className="flex-1">
+          <Text className="font-sansSemi text-[15px] text-ink dark:text-night-text">
+            Batería de {who}: <Text className={`font-sansBold ${low ? "text-badInk dark:text-[#FCA5A5]" : ""}`}>{battery.level} %</Text>{battery.charging ? " · cargando" : ""}
+          </Text>
+          <Text className="font-sans text-[12.5px] text-ink2 dark:text-night-text2">
+            {low ? "Batería baja: si deja de verse su ubicación, puede ser por eso. " : ""}Último reporte {when}.
+          </Text>
+        </View>
+      </View>
+    </Card>
   );
 }
 
@@ -210,6 +233,7 @@ export function TripDetail({ id, inTab }: Props) {
 
   const [remote, setRemote] = useState<(Trip & { status: string }) | null>(null);
   const [remotePos, setRemotePos] = useState<Position | null>(null);
+  const [battery, setBattery] = useState<TripBattery | null>(null);
   const [loading, setLoading] = useState(!isMine);
   const [companions, setCompanions] = useState<TripCompanion[]>([]);
   const [loadingPeople, setLoadingPeople] = useState(true);
@@ -237,9 +261,10 @@ export function TripDetail({ id, inTab }: Props) {
 
   const loadTrip = useCallback(async () => {
     if (isMine) return;
-    const [t, p] = await Promise.all([api.fetchTrip(id), api.fetchTripPosition(id).catch(() => null)]);
+    const [t, p, b] = await Promise.all([api.fetchTrip(id), api.fetchTripPosition(id).catch(() => null), api.fetchTripBattery(id).catch(() => null)]);
     setRemote(t);
     if (p) setRemotePos((prev) => (!prev || p.at >= prev.at ? p : prev));
+    setBattery(b);
   }, [id, isMine]);
 
   useEffect(() => {
@@ -348,11 +373,15 @@ export function TripDetail({ id, inTab }: Props) {
 
   const minsAgo = minutesSince(trip.startedAt);
   const est = estimateTrip(from, to);
+  // La hora estimada guardada en el viaje manda (es la que usa el aviso por demora y cambia con "Sumar 15 min").
+  const planned = trip.etaAt ? Math.max(1, Math.round((trip.etaAt - trip.startedAt) / 60_000)) : est.minutes;
   // Si ya pasó el estimado, queda "1 min" y la hora se corre.
-  const total = Math.max(est.minutes, minsAgo + 1);
+  const total = Math.max(planned, minsAgo + 1);
   const etaMin = total - minsAgo;
   const arrival = clock(new Date(trip.startedAt + total * 60_000).toISOString());
   const progress = live ? Math.min(0.95, minsAgo / total) : 1;
+  // Minutos desde la hora estimada (null si aún no pasa, si no hay ETA o si el viaje no está en ruta).
+  const late = status === "route" && trip.etaAt && Date.now() > trip.etaAt ? minutesSince(trip.etaAt) : null;
   const gpsHint = isMine ? "Buscando tu GPS…" : isWatching ? "Sin señal GPS aún" : "Acompáñala para verla en vivo";
 
   return (
@@ -373,7 +402,39 @@ export function TripDetail({ id, inTab }: Props) {
           </Card>
         ) : null}
 
+        {late != null && (isMine || late >= 15) ? (
+          <Card tone="soft" className="border border-warnSoft dark:border-warn/40">
+            <View className="flex-row items-start gap-2.5">
+              <Hourglass size={19} color={colors.warnInk} style={{ marginTop: 1 }} />
+              <View className="flex-1">
+                <Text className="font-sansBold text-[15px] text-warnInk dark:text-[#FCD34D]">
+                  {isMine
+                    ? late >= 15 ? "Avisamos a tu círculo que aún no confirmas tu llegada." : "Ya pasó tu hora estimada de llegada."
+                    : `${first || "Ella"} debía llegar hace ${late} min y aún no confirma su llegada.`}
+                </Text>
+                <Text className="mt-0.5 font-sans text-[13px] text-ink2 dark:text-night-text2">
+                  {isMine
+                    ? late >= 15 ? "Si estás bien, toca «Ya llegué» o suma tiempo si vas a tardar más." : `Si no confirmas, en ${15 - late} min avisaremos a quienes tienen activo el aviso de llegada.`
+                    : ownerContact ? "Escríbele o llámala para saber cómo está." : "Mantente atenta a su ubicación."}
+                </Text>
+              </View>
+            </View>
+          </Card>
+        ) : null}
+
         <RouteCard trip={trip} minsAgo={minsAgo} etaMin={Math.max(1, etaMin)} arrival={arrival} done={!live} est={est} />
+
+        {isMine && live ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Voy a tardar más: sumar 15 minutos a mi hora de llegada"
+            accessibilityHint="Corre la hora en la que avisamos a tu círculo si no confirmas" hitSlop={8}
+            onPress={() => { tap(); app.extendTrip(15).catch(() => {}); }}
+            className="min-h-[44px] flex-row items-center justify-center gap-1.5 self-center px-3 active:opacity-70">
+            <Clock size={15} color={colors.brandInk} />
+            <Text className="font-sansSemi text-[13.5px] text-brandInk dark:text-[#F9A8D4]">¿Vas a tardar más? Suma 15 min</Text>
+          </Pressable>
+        ) : null}
+
+        {!isMine && live && battery ? <BatteryCard who={first || "ella"} battery={battery} /> : null}
 
         <CompanionsCard title={isMine ? "Te acompañan en este viaje" : "Quiénes la acompañan"} list={people} me={userId} loading={loadingPeople && !people.length} />
 

@@ -2,10 +2,11 @@
  * Capa de datos sobre Supabase. Las pantallas y el store solo hablan con este archivo.
  * Tablas, vistas y reglas: supabase/migrations/.
  */
+import { estimateTrip } from "@/lib/geo";
 import { rawOf } from "@/lib/plates";
 import { supabase } from "@/lib/supabase";
 import { ago, clock, minutesSince, monthYear, responseTime, reviewDate } from "@/lib/time";
-import type { Activity, AppNotification, Contact, ContactEvent, CountryCode, Driver, NetworkTrip, PlatformName, Position, Review, Trip, TripCompanion, UserProfile, VehicleType, Visibility } from "@/lib/types";
+import type { Activity, AppNotification, Contact, ContactEvent, CountryCode, Driver, NetworkTrip, PlatformName, Position, Review, Trip, TripBattery, TripCompanion, UserProfile, VehicleType, Visibility } from "@/lib/types";
 
 const ok = <T,>({ data, error }: { data: T; error: unknown }): T => {
   if (error) throw error;
@@ -21,6 +22,7 @@ interface TripRow {
   id: string; user_id: string; driver_id: string | null; plate: string; driver_name: string; platform: PlatformName; vehicle_type: VehicleType; origin: string; destination: string;
   visibility: Visibility; notify: boolean; share_link: string | null; status: string; started_at: string;
   origin_lat: number | null; origin_lng: number | null; dest_lat: number | null; dest_lng: number | null;
+  /** Desde la migración 20261218000001. */ eta_at?: string | null;
 }
 interface PositionRow { trip_id: string; current_lat: number; current_lng: number; current_accuracy: number | null; updated_at: string }
 interface NetTripRow {
@@ -53,7 +55,7 @@ const toTrip = (t: TripRow): Trip => ({
   vehicleType: t.vehicle_type, from: t.origin, to: t.destination, visibility: t.visibility, notify: t.notify,
   fromCoords: t.origin_lat != null && t.origin_lng != null ? { lat: t.origin_lat, lng: t.origin_lng } : undefined,
   toCoords: t.dest_lat != null && t.dest_lng != null ? { lat: t.dest_lat, lng: t.dest_lng } : undefined,
-  link: t.share_link ?? undefined, startedAt: Date.parse(t.started_at), alert: t.status === "alert", ownerId: t.user_id,
+  link: t.share_link ?? undefined, startedAt: Date.parse(t.started_at), etaAt: t.eta_at ? Date.parse(t.eta_at) : undefined, alert: t.status === "alert", ownerId: t.user_id,
 });
 
 const toContact = (c: ContactRow): Contact => ({
@@ -295,7 +297,7 @@ export async function fetchActiveTrip(userId: string): Promise<Trip | null> {
   return row ? toTrip(row) : null;
 }
 
-export async function startTrip(t: Omit<Trip, "id" | "startedAt" | "alert">): Promise<Trip> {
+export async function startTrip(t: Omit<Trip, "id" | "startedAt" | "alert" | "etaAt">): Promise<Trip> {
   const base = {
     plate: t.plate, driver_name: t.driverName.trim(), platform: t.platform, vehicle_type: t.vehicleType,
     origin: t.from.trim(), destination: t.to.trim(), visibility: t.visibility, notify: t.notify, share_link: t.link ?? null,
@@ -304,8 +306,14 @@ export async function startTrip(t: Omit<Trip, "id" | "startedAt" | "alert">): Pr
     origin_lat: t.fromCoords?.lat ?? null, origin_lng: t.fromCoords?.lng ?? null,
     dest_lat: t.toCoords?.lat ?? null, dest_lng: t.toCoords?.lng ?? null,
   };
-  let res = await supabase.from("trips").insert({ ...base, ...coords }).select("*").single<TripRow>();
-  // PGRST204: la base aún no tiene las columnas (falta la migración 20261210000001_trip_geo). El viaje se inicia igual.
+  // Hora estimada de llegada con la misma fórmula que ve la usuaria en el seguimiento.
+  const etaAt = Date.now() + estimateTrip(t.fromCoords, t.toCoords).minutes * 60_000;
+  let res = await supabase.from("trips").insert({ ...base, ...coords, eta_at: new Date(etaAt).toISOString() }).select("*").single<TripRow>();
+  // PGRST204: a la base le faltan columnas. El viaje se inicia igual, con lo que haya.
+  if (res.error?.code === "PGRST204") {
+    if (__DEV__) console.warn("[HERE] La tabla trips no tiene eta_at: corre supabase/migrations/20261218000001_overdue_battery.sql. No habrá aviso por demora.");
+    res = await supabase.from("trips").insert({ ...base, ...coords }).select("*").single<TripRow>();
+  }
   if (res.error?.code === "PGRST204") {
     if (__DEV__) console.warn("[HERE] La tabla trips no tiene origin_lat/dest_lat: corre supabase/migrations/20261210000001_trip_geo.sql. Las acompañantes no verán la ruta exacta.");
     res = await supabase.from("trips").insert(base).select("*").single<TripRow>();
@@ -315,6 +323,16 @@ export async function startTrip(t: Omit<Trip, "id" | "startedAt" | "alert">): Pr
   // Aunque la base no las guarde todavía, el mapa propio usa las coordenadas elegidas.
   const trip = toTrip(row);
   return { ...trip, fromCoords: trip.fromCoords ?? t.fromCoords, toCoords: trip.toCoords ?? t.toCoords };
+}
+
+/** "Voy a tardar más": corre la hora estimada y reinicia el aviso por demora (trigger trips_eta). */
+export async function extendTrip(tripId: string, etaAt: number) {
+  const { error } = await supabase.from("trips").update({ eta_at: new Date(etaAt).toISOString() }).eq("id", tripId);
+  if (error?.code === "PGRST204") {
+    if (__DEV__) console.warn("[HERE] La tabla trips no tiene eta_at: corre supabase/migrations/20261218000001_overdue_battery.sql.");
+    return;
+  }
+  if (error) throw error;
 }
 
 /** Guarda coordenadas resueltas en un viaje que no las tenía (solo la dueña puede: RLS). Ignora si faltan columnas. */
@@ -352,6 +370,31 @@ export function subscribeTripLocations(tripId: string, onPoint: (p: Position) =>
 
 export async function pushLocation(tripId: string, c: { lat: number; lng: number; accuracy?: number | null }) {
   ok(await supabase.from("trip_locations").insert({ trip_id: tripId, lat: c.lat, lng: c.lng, accuracy: c.accuracy ?? null }));
+}
+
+// ───────────────────────────────────────────── batería durante el viaje
+let warnedBattery = false;
+const warnBattery = () => {
+  if (__DEV__ && !warnedBattery) console.warn("[HERE] Falta la batería del viaje: corre supabase/migrations/20261218000001_overdue_battery.sql.");
+  warnedBattery = true;
+};
+
+/** Reporta el nivel (0–100). El servidor solo lo guarda si algún contacto tiene "Ver mi batería". */
+export async function reportBattery(tripId: string, level: number, charging: boolean) {
+  const { error } = await supabase.rpc("report_trip_battery", { p_trip: tripId, p_level: Math.round(level), p_charging: charging });
+  if (error?.code === "PGRST202") return warnBattery();
+  if (error) throw error;
+}
+
+/** Última batería del viaje. Null si no hay reporte o no tienes permiso (RLS). */
+export async function fetchTripBattery(tripId: string): Promise<TripBattery | null> {
+  const { data, error } = await supabase.from("trip_battery").select("level, charging, updated_at").eq("trip_id", tripId)
+    .maybeSingle<{ level: number; charging: boolean; updated_at: string }>();
+  if (error) {
+    if (isMissingTable(error)) { warnBattery(); return null; }
+    throw error;
+  }
+  return data ? { level: data.level, charging: data.charging, at: Date.parse(data.updated_at) } : null;
 }
 
 export async function sendAlert(tripId: string, c?: { lat: number; lng: number } | null) {

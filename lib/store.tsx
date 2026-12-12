@@ -1,15 +1,17 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, AppState as RNAppState, Linking, Platform } from "react-native";
+import * as Battery from "expo-battery";
 import * as ExpoLinking from "expo-linking";
 import * as Location from "expo-location";
 import type { Session } from "@supabase/supabase-js";
 import { sessionFromUrl, supabase } from "./supabase";
+import { estimateTrip } from "./geo";
 import { COUNTRIES, rawOf } from "./plates";
 import { useNotifications } from "./notifications";
 import type { Activity, AppNotification, Contact, CountryCode, Driver, NetworkTrip, PlatformName, Position, Review, Trip, UserProfile, VehicleType } from "./types";
 import * as api from "@/services/api";
 
-type Draft = Omit<Trip, "id" | "startedAt" | "alert">;
+type Draft = Omit<Trip, "id" | "startedAt" | "alert" | "etaAt">;
 /** Testimonio nuevo. Si la placa aún no existe se registra con la plataforma, tipo y nombre del viaje. */
 type NewReview = Omit<Review, "id" | "date"> & { platform?: PlatformName; vehicleType?: VehicleType; driverName?: string };
 
@@ -56,6 +58,8 @@ interface AppState {
   startTrip: (t: Draft) => Promise<void>;
   setAlert: (on: boolean) => void;
   endTrip: () => Trip | null;
+  /** "Voy a tardar más": suma minutos a la hora estimada y reinicia el aviso por demora a su círculo. */
+  extendTrip: (minutes: number) => Promise<void>;
   addReview: (r: NewReview) => Promise<void>;
   /** Busca la placa en la base (aunque no esté en `drivers`) y la agrega a la lista. */
   lookupDriver: (plate: string) => Promise<Driver | null>;
@@ -205,6 +209,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => { cancelled = true; sub?.remove(); setMyPosition(null); };
   }, [tripId]);
 
+  // ── Batería durante el viaje, solo si algún contacto tiene "Ver mi batería" (el servidor lo vuelve a
+  // comprobar y la borra al terminar). Se reporta al iniciar, cada 5 min, al volver a la app,
+  // al conectar o desconectar el cargador y al bajar del 15 %.
+  const shareBattery = contacts.some((c) => c.battery);
+  useEffect(() => {
+    if (!tripId || !shareBattery || Platform.OS === "web") return;
+    let alive = true;
+    let last = -1;
+    const send = async () => {
+      const [level, state] = await Promise.all([Battery.getBatteryLevelAsync(), Battery.getBatteryStateAsync()]);
+      if (!alive || level < 0) return; // -1: el dispositivo no la informa (simulador)
+      last = level;
+      await api.reportBattery(tripId, level * 100, state === Battery.BatteryState.CHARGING || state === Battery.BatteryState.FULL);
+    };
+    const report = () => { send().catch(() => {}); };
+    report();
+    const every = setInterval(report, 5 * 60_000);
+    const low = Battery.addBatteryLevelListener(({ batteryLevel }) => { if (batteryLevel >= 0 && batteryLevel < 0.15 && last >= 0.15) report(); });
+    const plug = Battery.addBatteryStateListener(report);
+    const fg = RNAppState.addEventListener("change", (s) => { if (s === "active") report(); });
+    return () => { alive = false; clearInterval(every); low.remove(); plug.remove(); fg.remove(); };
+  }, [tripId, shareBattery]);
+
   // ── acciones
   const sendCode = useCallback(async (email: string, mode: "signup" | "login", p?: { name: string; phone: string; country: CountryCode }) => {
     await api.sendCode(email, {
@@ -300,6 +327,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return t;
   }, [loadNetwork]);
 
+  const extendTrip = useCallback(async (minutes: number) => {
+    const t = tripRef.current;
+    if (!t) return;
+    const eta = t.etaAt ?? t.startedAt + estimateTrip(t.fromCoords, t.toCoords).minutes * 60_000;
+    const etaAt = Math.max(Date.now(), eta) + minutes * 60_000;
+    setTrip({ ...t, etaAt });
+    await api.extendTrip(t.id, etaAt).catch(fail("No pudimos actualizar tu hora de llegada"));
+  }, []);
+
   const addReview = useCallback(async (r: NewReview) => {
     const driverId = r.driverId ?? drivers.find((d) => rawOf(d.plate) === rawOf(r.plate))?.id
       ?? await api.ensureDriver({ plate: r.plate, platform: r.platform ?? "Taxi", vehicleType: r.vehicleType, name: r.driverName });
@@ -367,7 +403,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ready, hasSession: !!session, unlocked, profileLoaded, signedIn, userId: uid, user, drivers, reviews, activity, networkTrips, contacts, trip, myPosition, watching, authRedirect,
     refreshNetwork,
     notifications: notif.items, unreadCount: notif.unread, markNotificationsRead: notif.markAllRead, removeNotification: notif.remove, clearNotifications: notif.clear,
-    sendCode, verifyCode, signOut, refreshProfile, submitVerification, setAvatar, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, lookupDriver, updateContact,
+    sendCode, verifyCode, signOut, refreshProfile, submitVerification, setAvatar, refresh, loadReviews, startTrip, setAlert, endTrip, extendTrip, addReview, lookupDriver, updateContact,
     signIn: () => setUnlocked(true),
     setCountry: (c) => setUser((u) => ({ ...u, country: c })),
     updateUser: (p) => setUser((u) => ({ ...u, ...p })),
@@ -379,7 +415,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     toggleWatch, setContactAvatar, saveName,
   }), [ready, session, unlocked, profileLoaded, signedIn, user, drivers, reviews, activity, networkTrips, contacts, trip, myPosition, watching, authRedirect,
-    sendCode, verifyCode, signOut, refreshProfile, submitVerification, setAvatar, refresh, loadReviews, startTrip, setAlert, endTrip, addReview, lookupDriver, updateContact, toggleWatch, setContactAvatar, saveName, refreshNetwork, uid,
+    sendCode, verifyCode, signOut, refreshProfile, submitVerification, setAvatar, refresh, loadReviews, startTrip, setAlert, endTrip, extendTrip, addReview, lookupDriver, updateContact, toggleWatch, setContactAvatar, saveName, refreshNetwork, uid,
     notif.items, notif.unread, notif.markAllRead, notif.remove, notif.clear]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
