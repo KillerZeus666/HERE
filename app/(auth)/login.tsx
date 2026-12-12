@@ -39,7 +39,7 @@ function EmailLogin() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // 30 s entre envíos: evita llenar el buzón (y gastar el límite de correos de Supabase).
-  const cooldown = useCooldown(30);
+  const cooldown = useCooldown(60); // Supabase permite un correo por minuto a cada dirección
 
   const send = async () => {
     if (cooldown.active) return;

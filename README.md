@@ -115,7 +115,7 @@ Perfil `preview` sugerido en `eas.json` para un `.apk` instalable directamente:
 
 > HERE solo usa servicios gratuitos: la verificación de identidad sigue siendo manual, los mapas usan Photon, Nominatim y OSRM, y el SOS abre WhatsApp con el mensaje listo (sin API de pago).
 
-- **SMTP propio** para que el correo traiga el código OTP en lugar del enlace (ver `supabase/README.md`).
+- **SMTP gratuito (Brevo):** plantillas y textos listos; falta la configuración en Brevo y en el panel de Supabase, paso a paso en `supabase/README.md`.
 - **Ubicación en segundo plano (pruebas y tiendas):** el código ya está (`lib/backgroundLocation.ts`, permisos en `app.json`). Falta probarlo en un build nativo con la pantalla bloqueada 10 min, medir la batería de una hora de viaje y preparar la justificación del permiso para Google Play (formulario de ubicación en segundo plano, con video) y la revisión de App Store. En Expo Go sigue solo el GPS de primer plano.
 - **Notificaciones push (configuración):** el código ya está (`lib/push.ts` y la migración `push_notifications`). Falta: `npx eas init` para el `projectId` de EAS, un proyecto gratuito de Firebase con su `google-services.json` y la clave FCM v1 subida con `eas credentials`, y un build nativo (Expo Go en Android no recibe push). En iPhone exige la cuenta de Apple Developer (pago anual).
 - **Datos del Responsable del Tratamiento:** completar `RESPONSIBLE` en `lib/legal.ts` (razón social, NIT, dirección, correo y teléfono), pedir la revisión de un abogado, correr `npm run legal:web` y activar GitHub Pages (rama `main`, carpeta `/docs`). Esas URL van en las fichas de App Store y Google Play. Eliminar la cuenta desde Mi perfil ya existe.

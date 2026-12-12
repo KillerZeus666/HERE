@@ -22,7 +22,7 @@ export default function Register() {
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const cooldown = useCooldown(30);
+  const cooldown = useCooldown(60); // Supabase permite un correo por minuto a cada dirección
 
   const send = async () => {
     if (cooldown.active) return;

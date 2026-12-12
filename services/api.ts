@@ -87,7 +87,21 @@ export async function sendCode(email: string, opts: { createUser: boolean; redir
     email: email.trim().toLowerCase(),
     options: { shouldCreateUser: opts.createUser, emailRedirectTo: opts.redirectTo, data: opts.data },
   });
-  if (error) throw error;
+  if (error) throw new Error(sendCodeMessage(error));
+}
+
+/** Errores de Supabase Auth (en inglés) al pedir el código → mensaje en español para la usuaria. */
+function sendCodeMessage(e: { message?: string; code?: string; status?: number }) {
+  const m = e.message ?? "";
+  const wait = m.match(/after (\d+) seconds?/i);
+  if (wait) return `Por seguridad, espera ${wait[1]} s antes de pedir otro código.`;
+  if (e.code === "over_email_send_rate_limit" || /email rate limit/i.test(m)) return "Enviamos muchos correos en este momento. Intenta de nuevo en unos minutos.";
+  if (e.code === "over_request_rate_limit" || e.status === 429) return "Hiciste muchos intentos seguidos. Espera un momento e intenta de nuevo.";
+  if (/signups not allowed|user not found/i.test(m)) return "No hay una cuenta con ese correo. Crea tu cuenta primero.";
+  if (/invalid.*email|unable to validate email/i.test(m)) return "Revisa tu correo: parece que no está bien escrito.";
+  if (/network|fetch/i.test(m)) return "No hay conexión. Revisa tu internet e intenta de nuevo.";
+  if (/error sending|smtp/i.test(m)) return "No pudimos enviar el correo. Intenta de nuevo en unos minutos.";
+  return m || "Intenta de nuevo.";
 }
 
 export async function verifyCode(email: string, token: string) {

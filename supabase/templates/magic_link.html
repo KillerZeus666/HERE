@@ -1,4 +1,40 @@
-<h2>Tu código de HERE</h2>
-<p>Escribe este código en la app para entrar:</p>
-<p style="font-size:32px;font-weight:700;letter-spacing:8px">{{ .Token }}</p>
-<p>Vence en 10 minutos. Si no fuiste tú, ignora este correo.</p>
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light only">
+<title>Tu código para entrar</title>
+</head>
+<body style="margin:0;padding:0;background:#FDF2F8;">
+<!-- Texto de vista previa en la bandeja de entrada -->
+<div style="display:none;max-height:0;overflow:hidden;">Tu código de HERE es {{ .Token }}. Vence en 10 minutos.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FDF2F8;">
+  <tr>
+    <td align="center" style="padding:32px 16px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#FFFFFF;border:1px solid #FBCFE8;border-radius:20px;">
+        <tr>
+          <td style="padding:32px 28px 8px;font-family:Arial,Helvetica,sans-serif;">
+            <p style="margin:0 0 24px;font-size:22px;font-weight:800;letter-spacing:3px;color:#C21A72;">HERE</p>
+            <h1 style="margin:0 0 8px;font-size:22px;line-height:28px;color:#111827;">Tu código para entrar</h1>
+            <p style="margin:0;font-size:16px;line-height:24px;color:#374151;">Escribe este código en la app HERE para entrar a tu cuenta:</p>
+          </td>
+        </tr>
+        <tr>
+          <td align="center" style="padding:24px 28px;">
+            <div style="display:inline-block;background:#FCE7F3;border-radius:16px;padding:16px 24px;font-family:'Courier New',Courier,monospace;font-size:34px;font-weight:700;letter-spacing:10px;color:#111827;">{{ .Token }}</div>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:0 28px 28px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:21px;color:#4B5563;">
+            <p style="margin:0 0 12px;">Vence en <strong>10 minutos</strong>. Escríbelo en el mismo celular donde lo pediste.</p>
+            <p style="margin:0;">HERE nunca te pedirá este código por llamada, WhatsApp ni SMS. Si no fuiste tú, ignora este correo: tu cuenta sigue segura.</p>
+          </td>
+        </tr>
+      </table>
+      <p style="margin:16px 0 0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#6B7280;">HERE · Viaja acompañada</p>
+    </td>
+  </tr>
+</table>
+</body>
+</html>

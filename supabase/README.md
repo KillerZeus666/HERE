@@ -126,17 +126,36 @@ union all select 'constancia', count(*) from private.account_deletions x, u wher
 union all select 'resenas_anonimas', count(*) from public.reviews r where r.author_id is null;
 ```
 
-## Correo con código de 6 dígitos
+## Correo con código de 6 dígitos (SMTP gratuito con Brevo)
 
-El código ya está configurado en 6 dígitos y vence en 10 minutos. En el plan gratuito, Supabase
-**no deja editar las plantillas de correo** con su servidor de correo por defecto, así que el correo
-llega con un enlace. La app acepta las dos formas: el código y el enlace, que abre la app
-(`here://auth-callback`).
+Sin SMTP propio, Supabase manda un **enlace** en vez del código, con un remitente genérico y solo unos
+pocos correos por hora. La app acepta las dos cosas, pero con usuarias reales hace falta SMTP propio.
+Se usa **Brevo** en su plan gratuito (unos 300 correos al día), sin comprar dominio.
 
-Para que llegue el código: configura un SMTP propio (Authentication → Emails → SMTP, por ejemplo
-Resend o Brevo, que tienen planes gratuitos) y pega `templates/magic_link.html` en **Magic Link** y
-`templates/confirmation.html` en **Confirm signup**. El SMTP por defecto también limita el envío a
-unos pocos correos por hora.
+**1. Brevo** (brevo.com → crear cuenta gratis)
+
+1. *Senders, Domains & Dedicated IPs* → **Senders** → agrega el correo remitente (por ejemplo, el
+   Gmail del proyecto) y confírmalo con el código que te llega.
+2. *SMTP & API* → pestaña **SMTP** → **Generate a new SMTP key**. Copia la clave (se muestra una sola
+   vez) y el **Login** (algo como `xxxx@smtp-brevo.com`). No los guardes en el repositorio.
+
+**2. Supabase** (panel del proyecto)
+
+1. *Authentication → Emails → SMTP Settings* → **Enable custom SMTP**:
+   - Sender email: el remitente verificado en Brevo · Sender name: `HERE`
+   - Host: `smtp-relay.brevo.com` · Port: `587`
+   - Username: el **Login** de Brevo · Password: la **SMTP key**
+2. *Authentication → Emails → Templates*:
+   - **Magic Link**: asunto `Tu código de HERE`, cuerpo = `templates/magic_link.html`.
+   - **Confirm signup**: asunto `Bienvenida a HERE: tu código`, cuerpo = `templates/confirmation.html`.
+3. *Authentication → Sign In / Providers → Email*: largo del OTP `6` y vencimiento `600` s (10 min).
+4. *Authentication → Rate Limits*: correos por hora acorde al plan de Brevo (por ejemplo `100`). La app
+   ya espera 60 s entre reenvíos, como el intervalo mínimo de Supabase.
+
+**3. Probar**: crea una cuenta y entra con correos de Gmail, Outlook e iCloud. Debe llegar en menos de
+un minuto, con el código y en la bandeja de entrada. Sin dominio propio no se puede configurar
+SPF/DKIM/DMARC del remitente, así que puede caer en spam: si pasa, márcalo como "no es spam" y avisa a
+las usuarias que revisen esa carpeta.
 
 ## Borrar la semilla de demostración
 
