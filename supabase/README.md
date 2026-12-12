@@ -76,6 +76,38 @@ update public.reviews set anonymous = true
 where author_id = (select id from auth.users where email = 'correo@ejemplo.com');
 ```
 
+### Comprobar que una eliminación no dejó nada
+
+**Antes** de eliminar la cuenta de prueba, anota su id y cuántas reseñas tiene:
+
+```sql
+select u.id, (select count(*) from public.reviews r where r.author_id = u.id) as resenas
+from auth.users u where u.email = 'prueba@ejemplo.com';
+```
+
+**Después** de eliminarla desde la app, pega el id en la primera línea. Todas las filas deben dar `0`,
+salvo `constancia` (`1`) y `resenas_anonimas` (las que tenía y no se pueden distinguir de otras anónimas:
+debe haber al menos esas).
+
+```sql
+with u as (select 'PEGA-AQUI-EL-ID'::uuid as id)
+select 'auth.users' as donde, count(*) from auth.users, u where auth.users.id = u.id
+union all select 'profiles', count(*) from public.profiles p, u where p.id = u.id
+union all select 'verification_submissions', count(*) from public.verification_submissions v, u where v.user_id = u.id
+union all select 'trips', count(*) from public.trips t, u where t.user_id = u.id
+union all select 'trip_watchers', count(*) from public.trip_watchers w, u where w.user_id = u.id
+union all select 'alerts', count(*) from public.alerts a, u where a.user_id = u.id
+union all select 'trusted_contacts (suyos)', count(*) from public.trusted_contacts c, u where c.owner_id = u.id
+union all select 'trusted_contacts (enlazada en otros)', count(*) from public.trusted_contacts c, u where c.contact_user_id = u.id
+union all select 'notifications', count(*) from public.notifications n, u where n.user_id = u.id or n.actor_id = u.id
+union all select 'reviews con autora', count(*) from public.reviews r, u where r.author_id = u.id
+union all select 'drivers creados', count(*) from public.drivers d, u where d.created_by = u.id
+union all select 'storage', count(*) from storage.objects o, u
+  where o.bucket_id in ('avatars', 'verification-docs') and (storage.foldername(o.name))[1] = u.id::text
+union all select 'constancia', count(*) from private.account_deletions x, u where x.user_id = u.id
+union all select 'resenas_anonimas', count(*) from public.reviews r where r.author_id is null;
+```
+
 ## Correo con código de 6 dígitos
 
 El código ya está configurado en 6 dígitos y vence en 10 minutos. En el plan gratuito, Supabase
