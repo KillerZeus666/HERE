@@ -2,12 +2,14 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { Alert, AppState as RNAppState, Linking, Platform } from "react-native";
 import * as Battery from "expo-battery";
 import * as ExpoLinking from "expo-linking";
+import { router } from "expo-router";
 import * as Location from "expo-location";
 import type { Session } from "@supabase/supabase-js";
 import { sessionFromUrl, supabase } from "./supabase";
 import { estimateTrip } from "./geo";
 import { COUNTRIES, rawOf } from "./plates";
 import { useNotifications } from "./notifications";
+import { onPushOpened, registerPush, type PushData } from "./push";
 import type { Activity, AppNotification, Contact, CountryCode, Driver, NetworkTrip, PlatformName, Position, Review, Trip, UserProfile, VehicleType } from "./types";
 import * as api from "@/services/api";
 
@@ -177,6 +179,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [live, refresh, loadNetwork]);
 
   const notif = useNotifications(uid, live, networkTrips, trip?.id);
+
+  // ── Push: el token se registra al entrar (también sin verificar: le avisa cuando la aprueban)
+  // y se borra al cerrar sesión. Sin build nativo ni projectId de EAS, registerPush devuelve null.
+  const pushToken = useRef<string | null>(null);
+  useEffect(() => {
+    if (!signedIn || !uid) return;
+    let alive = true;
+    registerPush().then((t) => {
+      if (!t || !alive) return;
+      pushToken.current = t.token;
+      api.savePushToken(t.token, t.platform).catch((e) => { if (__DEV__) console.warn("[HERE] No se pudo guardar el token push", e); });
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [signedIn, uid]);
+
+  // Al tocar una notificación se abre el viaje, pero solo cuando ya pasó la biometría y está aprobada.
+  const [pushOpen, setPushOpen] = useState<PushData | null>(null);
+  useEffect(() => onPushOpened(setPushOpen), []);
+  useEffect(() => {
+    if (!pushOpen || !live) return;
+    setPushOpen(null);
+    notif.reload();
+    if (pushOpen.tripId && pushOpen.kind !== "arrival") router.push({ pathname: "/trip/[id]", params: { id: pushOpen.tripId } });
+  }, [pushOpen, live, notif.reload]);
   const reloadNotifications = notif.reload;
   const refreshNetwork = useCallback(async () => {
     if (!live) return;
@@ -259,6 +285,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async () => {
     // Primero el estado biométrico: sin sesión activa nunca se pide rostro/huella.
     setUnlocked(false); setTrip(null); setDrivers([]); setReviews([]); setActivity([]); setNetworkTrips([]); setContacts([]); setWatchingIds([]);
+    // Con la sesión aún viva: este teléfono deja de recibir push de esta cuenta.
+    if (pushToken.current) { await api.clearPushToken(pushToken.current).catch(() => {}); pushToken.current = null; }
     try {
       const { error } = await supabase.auth.signOut();
       if (error) throw error;

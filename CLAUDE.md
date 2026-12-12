@@ -35,7 +35,7 @@ services/
   api.ts         ÚNICA capa de datos: toda consulta, RPC o Storage de Supabase pasa por aquí
   places.ts      autocompletado, geocodificación y rutas
 lib/             store.tsx, supabase.ts, types.ts, theme.ts, plates.ts, rating.ts, phone.ts, time.ts, geo.ts,
-                 zones.ts, avatars.ts, notifications.ts, legal.ts, haptics.ts, useCooldown.ts
+                 zones.ts, avatars.ts, notifications.ts, push.ts, legal.ts, haptics.ts, useCooldown.ts
 supabase/        migrations/ (orden por fecha) · templates/ · README.md
 docs/            páginas públicas de GitHub Pages, generadas con `npm run legal:web` (scripts/legal-web.mjs) desde lib/legal.ts: no las edites a mano
 ```

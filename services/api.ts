@@ -144,6 +144,23 @@ export async function saveAvatar(userId: string, avatarUrl: string) {
   } catch { /* limpiar es opcional */ }
 }
 
+// ───────────────────────────────────────────── notificaciones push
+/** Guarda el token de Expo de este teléfono para la usuaria actual (si era de otra cuenta, pasa a esta). */
+export async function savePushToken(token: string, platform: "ios" | "android") {
+  const { error } = await supabase.rpc("save_push_token", { p_token: token, p_platform: platform });
+  if (error?.code === "PGRST202") {
+    if (__DEV__) console.warn("[HERE] Falta public.save_push_token: corre supabase/migrations/20261220000001_push_notifications.sql.");
+    return;
+  }
+  if (error) throw error;
+}
+
+/** Al cerrar sesión: este teléfono deja de recibir push de la cuenta. */
+export async function clearPushToken(token: string) {
+  const { error } = await supabase.from("push_tokens").delete().eq("token", token);
+  if (error && !isMissingTable(error)) throw error;
+}
+
 // ───────────────────────────────────────────── eliminar la cuenta (Ley 1581 · derecho de supresión)
 /** Borra todos los archivos de su carpeta en un bucket (de a 100, hasta que no quede ninguno). */
 async function emptyFolder(bucket: "avatars" | "verification-docs", userId: string) {

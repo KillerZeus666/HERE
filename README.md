@@ -57,6 +57,7 @@ lib/
   rating.ts                promedio, etiquetas de reseña y color del vehículo
   phone.ts                 número internacional y formato "+57 310 123 4567"
   time.ts                  fechas en español
+  push.ts                  notificaciones push: permiso, token de Expo, canales de Android y toque
   geo.ts · zones.ts        estimación de distancia/ETA y zonas conocidas de Bogotá
   avatars.ts               avatares ilustrados (código here-avatar:v1:…)
   notifications.ts         bandeja de notificaciones en la app (Realtime)
@@ -115,6 +116,5 @@ Perfil `preview` sugerido en `eas.json` para un `.apk` instalable directamente:
 
 - **SMTP propio** para que el correo traiga el código OTP en lugar del enlace (ver `supabase/README.md`).
 - **Ubicación en segundo plano:** `expo-task-manager` + `expo-location` (`startLocationUpdatesAsync`) para seguir subiendo puntos con la pantalla bloqueada. En `app.json`: `ios.infoPlist.UIBackgroundModes: ["location"]`, texto de `locationAlwaysAndWhenInUsePermission` en el plugin de `expo-location` (`isIosBackgroundLocationEnabled` / `isAndroidBackgroundLocationEnabled`) y el permiso `ACCESS_BACKGROUND_LOCATION` en Android. Solo funciona en un build nativo y Google Play pide justificar el uso en su formulario de permisos.
-- **Notificaciones push remotas:** `expo-notifications` (aún no instalado). Registrar el `expo_push_token` en `profiles` (columna nueva) y enviar push desde una Edge Function o trigger al iniciar un viaje y en alertas SOS. Requiere credenciales FCM (Android) y APNs (iOS) en EAS.
-- **Aviso por demora fuera de la app:** el aviso `overdue` (15 min después de la hora estimada sin confirmar la llegada) ya lo genera `pg_cron` y llega a la campana de las contactas con HERE, pero todavía no sale como notificación push (Expo Push, gratuito: issue #6).
+- **Notificaciones push (configuración):** el código ya está (`lib/push.ts` y la migración `push_notifications`). Falta: `npx eas init` para el `projectId` de EAS, un proyecto gratuito de Firebase con su `google-services.json` y la clave FCM v1 subida con `eas credentials`, y un build nativo (Expo Go en Android no recibe push). En iPhone exige la cuenta de Apple Developer (pago anual).
 - **Datos del Responsable del Tratamiento:** completar `RESPONSIBLE` en `lib/legal.ts` (razón social, NIT, dirección, correo y teléfono), pedir la revisión de un abogado, correr `npm run legal:web` y activar GitHub Pages (rama `main`, carpeta `/docs`). Esas URL van en las fichas de App Store y Google Play. Eliminar la cuenta desde Mi perfil ya existe.

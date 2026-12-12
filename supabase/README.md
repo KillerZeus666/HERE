@@ -12,6 +12,7 @@ Las migraciones de `migrations/` ya están aplicadas y registradas en el proyect
 | `harden_api_surface` | Mueve las funciones internas al esquema `private` (fuera de la API) y deja las vistas como `security_invoker` |
 | `trip_geo` | Coordenadas de origen/destino y `trip_positions` (posición en vivo solo para dueña, círculo y acompañantes) |
 | `avatars_trip_cards` | `profiles.avatar_url`, bucket público `avatars` (`{uid}/…`, escribe solo la dueña) y `network_trips` con avatar, calificación del conductor, duración estimada y caras de acompañantes |
+| `push_notifications` | `push_tokens`, envío por Expo Push con `pg_net` en cada aviso nuevo de `notifications` y limpieza de tokens inválidos con `pg_cron` |
 | `account_deletion` | `public.delete_my_account()`: elimina la cuenta (todo en cascada, reseñas anónimas) si ya no quedan sus archivos en Storage; política para borrar sus fotos de `verification-docs` |
 | `overdue_battery` | `trips.eta_at` (hora estimada) y aviso `overdue` por demora con `pg_cron`; `trip_battery` (batería solo para la dueña y los contactos con "Ver mi batería") |
 
@@ -60,6 +61,23 @@ order by start_time desc limit 5;
 
 -- Pausarlo / quitarlo
 select cron.unschedule('here-overdue-trips');
+```
+
+## Notificaciones push
+
+Cada fila nueva de `public.notifications` sale también como push: el trigger `notifications_push` llama a
+la API de Expo (`https://exp.host/--/api/v2/push/send`) con `pg_net` para los tokens de `push_tokens` de
+esa usuaria. No hace falta Edge Function ni clave: Expo es gratuito. El job `here-clean-push-tokens`
+(cada 10 min) borra los tokens de teléfonos donde ya no está la app.
+
+```sql
+-- Últimos envíos y la respuesta de Expo
+select s.request_id, s.created_at, h.status_code, h.content
+from private.push_sends s left join net._http_response h on h.id = s.request_id
+order by s.created_at desc limit 10;
+
+-- Tokens registrados por usuaria
+select p.full_name, t.platform, t.updated_at from public.push_tokens t join public.profiles p on p.id = t.user_id;
 ```
 
 ## Eliminar una cuenta

@@ -70,6 +70,7 @@ export const PRIVACY: LegalSection[] = [
     body: [
       "Con tu círculo de confianza, solo lo que tú decides compartir.",
       "Con proveedores que nos prestan servicios de infraestructura (por ejemplo, alojamiento de base de datos y envío de correos), que actúan como Encargados del Tratamiento bajo contrato y pueden estar fuera de Colombia, siempre con garantías de protección adecuadas.",
+      "Para avisarte en tu celular usamos el servicio de notificaciones de Expo, que las entrega por Google (Android) o Apple (iPhone). Solo enviamos quién y qué pasó (por ejemplo, «Ana P. inició un viaje»); el destino, la placa y la ubicación solo se ven dentro de la app. Puedes apagar las notificaciones en los ajustes del teléfono.",
       "Con autoridades, cuando una ley o una orden judicial lo exija.",
     ],
   },
