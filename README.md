@@ -66,6 +66,8 @@ supabase/
   migrations/              esquema, RLS, vistas, Storage, Realtime y RPC (en orden por fecha)
   templates/               plantillas de correo (confirmation, magic_link)
   README.md                cómo aplicar migraciones y aprobar verificaciones
+docs/                      páginas públicas (GitHub Pages): privacidad, términos y eliminar cuenta (generadas)
+scripts/legal-web.mjs      genera docs/ desde lib/legal.ts: npm run legal:web
 patches/                   parche de react-native-css-interop (se aplica con patch-package)
 ```
 
@@ -109,11 +111,10 @@ Perfil `preview` sugerido en `eas.json` para un `.apk` instalable directamente:
 
 ## Pendiente para producción
 
-- **KYC automático:** proveedor (Truora, Metamap o Veriff) en lugar de la revisión manual.
-- **Envío automático de avisos por WhatsApp/push:** Edge Function. Hoy los avisos quedan registrados en `contact_notifications` y el SOS abre WhatsApp con el mensaje listo para la contacta principal.
+> HERE solo usa servicios gratuitos: la verificación de identidad sigue siendo manual, los mapas usan Photon, Nominatim y OSRM, y el SOS abre WhatsApp con el mensaje listo (sin API de pago).
+
 - **SMTP propio** para que el correo traiga el código OTP en lugar del enlace (ver `supabase/README.md`).
 - **Ubicación en segundo plano:** `expo-task-manager` + `expo-location` (`startLocationUpdatesAsync`) para seguir subiendo puntos con la pantalla bloqueada. En `app.json`: `ios.infoPlist.UIBackgroundModes: ["location"]`, texto de `locationAlwaysAndWhenInUsePermission` en el plugin de `expo-location` (`isIosBackgroundLocationEnabled` / `isAndroidBackgroundLocationEnabled`) y el permiso `ACCESS_BACKGROUND_LOCATION` en Android. Solo funciona en un build nativo y Google Play pide justificar el uso en su formulario de permisos.
 - **Notificaciones push remotas:** `expo-notifications` (aún no instalado). Registrar el `expo_push_token` en `profiles` (columna nueva) y enviar push desde una Edge Function o trigger al iniciar un viaje y en alertas SOS. Requiere credenciales FCM (Android) y APNs (iOS) en EAS.
 - **Aviso por demora fuera de la app:** el aviso `overdue` (15 min después de la hora estimada sin confirmar la llegada) ya lo genera `pg_cron` y llega a la campana de las contactas con HERE, pero todavía no sale como notificación push (Expo Push, gratuito: issue #6).
-- **API Key de Google Maps** (`EXPO_PUBLIC_GOOGLE_MAPS_API_KEY`): activar Places API (New), Geocoding y Directions, restringir la clave a esas APIs y a los identificadores de la app, y dejar de depender de Photon, Nominatim y el servidor demo de OSRM. Para que el mapa use Google en Android, agregar además `android.config.googleMaps.apiKey` en `app.json`.
-- **Requisitos de tiendas y Ley 1581:** opción de **eliminar la cuenta y los datos personales** desde Perfil (obligatoria en App Store y Google Play; hoy no existe), una **URL pública** de la Política de Privacidad para las fichas de las tiendas y completar los datos del Responsable del Tratamiento en `lib/legal.ts`.
+- **Datos del Responsable del Tratamiento:** completar `RESPONSIBLE` en `lib/legal.ts` (razón social, NIT, dirección, correo y teléfono), pedir la revisión de un abogado, correr `npm run legal:web` y activar GitHub Pages (rama `main`, carpeta `/docs`). Esas URL van en las fichas de App Store y Google Play. Eliminar la cuenta desde Mi perfil ya existe.

@@ -144,6 +144,32 @@ export async function saveAvatar(userId: string, avatarUrl: string) {
   } catch { /* limpiar es opcional */ }
 }
 
+// ───────────────────────────────────────────── eliminar la cuenta (Ley 1581 · derecho de supresión)
+/** Borra todos los archivos de su carpeta en un bucket (de a 100, hasta que no quede ninguno). */
+async function emptyFolder(bucket: "avatars" | "verification-docs", userId: string) {
+  for (let round = 0; round < 50; round++) {
+    const files = ok(await supabase.storage.from(bucket).list(userId, { limit: 100 })) ?? [];
+    if (!files.length) return;
+    ok(await supabase.storage.from(bucket).remove(files.map((f) => `${userId}/${f.name}`)));
+  }
+}
+
+/**
+ * Elimina la cuenta y sus datos: primero sus fotos (perfil, contactos y verificación) y después la
+ * cuenta (public.delete_my_account), que anonimiza sus reseñas y borra lo demás en cascada.
+ * Se puede reintentar: si algo falla a mitad de camino, la sesión sigue activa.
+ */
+export async function deleteAccount(userId: string) {
+  await emptyFolder("avatars", userId);
+  await emptyFolder("verification-docs", userId);
+  const { error } = await supabase.rpc("delete_my_account");
+  if (error?.code === "PGRST202") {
+    if (__DEV__) console.warn("[HERE] Falta public.delete_my_account: corre supabase/migrations/20261219000001_account_deletion.sql.");
+    throw new Error("Por ahora no podemos eliminar tu cuenta desde la app. Escríbenos y lo hacemos por ti.");
+  }
+  if (error) throw error;
+}
+
 // ───────────────────────────────────────────── verificación de identidad
 function base64ToBytes(b64: string) {
   const A = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

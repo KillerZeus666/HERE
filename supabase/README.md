@@ -12,6 +12,7 @@ Las migraciones de `migrations/` ya están aplicadas y registradas en el proyect
 | `harden_api_surface` | Mueve las funciones internas al esquema `private` (fuera de la API) y deja las vistas como `security_invoker` |
 | `trip_geo` | Coordenadas de origen/destino y `trip_positions` (posición en vivo solo para dueña, círculo y acompañantes) |
 | `avatars_trip_cards` | `profiles.avatar_url`, bucket público `avatars` (`{uid}/…`, escribe solo la dueña) y `network_trips` con avatar, calificación del conductor, duración estimada y caras de acompañantes |
+| `account_deletion` | `public.delete_my_account()`: elimina la cuenta (todo en cascada, reseñas anónimas) si ya no quedan sus archivos en Storage; política para borrar sus fotos de `verification-docs` |
 | `overdue_battery` | `trips.eta_at` (hora estimada) y aviso `overdue` por demora con `pg_cron`; `trip_battery` (batería solo para la dueña y los contactos con "Ver mi batería") |
 
 ## Aprobar a una usuaria (cédula + selfie)
@@ -59,6 +60,20 @@ order by start_time desc limit 5;
 
 -- Pausarlo / quitarlo
 select cron.unschedule('here-overdue-trips');
+```
+
+## Eliminar una cuenta
+
+La usuaria la elimina desde Mi perfil → Eliminar mi cuenta: la app borra sus carpetas `avatars/{uid}/` y
+`verification-docs/{uid}/` y luego llama a `public.delete_my_account()`. Sus reseñas quedan anónimas
+(`author_id = null`) y en `private.account_deletions` queda solo el id y la fecha, como constancia.
+
+Si la pide por correo (sin la app): en el panel, Storage → borra sus carpetas en `avatars` y
+`verification-docs`, y después Authentication → Users → **Delete user**. Antes, anonimiza sus reseñas:
+
+```sql
+update public.reviews set anonymous = true
+where author_id = (select id from auth.users where email = 'correo@ejemplo.com');
 ```
 
 ## Correo con código de 6 dígitos

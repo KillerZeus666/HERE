@@ -37,6 +37,7 @@ services/
 lib/             store.tsx, supabase.ts, types.ts, theme.ts, plates.ts, rating.ts, phone.ts, time.ts, geo.ts,
                  zones.ts, avatars.ts, notifications.ts, legal.ts, haptics.ts, useCooldown.ts
 supabase/        migrations/ (orden por fecha) · templates/ · README.md
+docs/            páginas públicas de GitHub Pages, generadas con `npm run legal:web` (scripts/legal-web.mjs) desde lib/legal.ts: no las edites a mano
 ```
 
 Cada carpeta de `components/` exporta por su `index.ts`; importa con `@/components/<carpeta>`.
@@ -78,7 +79,9 @@ npx tsc --noEmit       # obligatorio antes de cada commit
 - La Política de Tratamiento de Datos y los Términos se abren **dentro de la app** con `router.push("/legal?doc=privacy" | "/legal?doc=terms")`, nunca con URLs externas.
 - El GPS solo corre durante un viaje en curso. La posición la ven solo la dueña, su círculo y quien la acompaña (RLS), nunca toda la red.
 - No envíes datos personales a servicios externos sin necesidad. Las reseñas no deben pedir datos personales del conductor.
-- Antes de publicar: completar el Responsable del Tratamiento en `lib/legal.ts`, agregar la opción de eliminar la cuenta y lo demás de "Pendiente para producción" en `README.md`.
+- Si cambias `lib/legal.ts`, corre `npm run legal:web` para que `docs/` (la versión pública) diga lo mismo.
+- Eliminar la cuenta (`deleteAccount` → `public.delete_my_account`) borra todo en cascada y deja sus reseñas anónimas: toda tabla nueva con datos de la usuaria debe ir con `on delete cascade` (o `set null`) hacia `auth.users` o hacia una tabla que ya la tenga.
+- Antes de publicar: completar el Responsable del Tratamiento en `lib/legal.ts` y lo demás de "Pendiente para producción" en `README.md`.
 
 ## Código
 

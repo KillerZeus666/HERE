@@ -5,7 +5,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColorScheme } from "nativewind";
 import Svg, { Path } from "react-native-svg";
-import { Bell, Camera, ChevronRight, FileText, LogOut, Moon, Pencil, Plus, Shield, ShieldAlert, ShieldCheck, Star, Users } from "lucide-react-native";
+import { Bell, Camera, ChevronRight, FileText, LogOut, Moon, Pencil, Plus, Shield, ShieldAlert, ShieldCheck, Star, Trash2, Users } from "lucide-react-native";
 import { NotificationCenter } from "@/components/notifications";
 import { AvatarEditorSheet } from "@/components/profile";
 import { AvatarFace, Button, Input, Sheet, VerifiedSeal } from "@/components/ui";
@@ -23,7 +23,7 @@ type Mode = "light" | "dark" | "system";
 
 /** Mi perfil: identidad verificada, métricas, círculo de confianza, preferencias y sesión. */
 export default function Profile() {
-  const { user, userId, contacts, addContact, signOut, saveName, unreadCount } = useApp();
+  const { user, userId, contacts, addContact, signOut, deleteAccount, trip, saveName, unreadCount } = useApp();
   const { colorScheme, setColorScheme } = useColorScheme();
   const dark = colorScheme === "dark";
   const insets = useSafeAreaInsets();
@@ -34,6 +34,9 @@ export default function Profile() {
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [savingName, setSavingName] = useState(false);
   const [n, setN] = useState(""); const [rel, setRel] = useState(""); const [ph, setPh] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const [confirmText, setConfirmText] = useState("");
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [stats, setStats] = useState<{ trips: number; reviews: number } | null>(null);
 
   // Métricas reales: se vuelven a leer cada vez que se entra al perfil.
@@ -62,6 +65,23 @@ export default function Profile() {
     { text: "Cancelar", style: "cancel" },
     { text: "Cerrar sesión", style: "destructive", onPress: () => { void signOut().then(() => router.replace("/(auth)/welcome")); } },
   ]);
+
+  const closeDelete = () => { if (!deleteBusy) { setDeleting(false); setConfirmText(""); } };
+  const deleteNow = async () => {
+    if (deleteBusy) return;
+    setDeleteBusy(true);
+    try {
+      await deleteAccount();
+      setDeleting(false);
+      router.replace("/(auth)/welcome");
+      Alert.alert("Tu cuenta fue eliminada", "Borramos tus datos de HERE. Gracias por haber sido parte de la red.");
+    } catch (e) {
+      Alert.alert("No pudimos eliminar tu cuenta", e instanceof Error ? e.message : "Revisa tu conexión e intenta de nuevo.");
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
+  const confirmed = confirmText.trim().toUpperCase() === "ELIMINAR";
 
   return (
     <View className="flex-1 bg-canvas dark:bg-night-bg">
@@ -214,6 +234,8 @@ export default function Profile() {
             sub="Cómo cuidamos tu información" onPress={() => router.push("/legal?doc=privacy")} link />
           <PrefRow icon={<FileText size={18} color="#B45309" />} bg="#FEF3C7" title="Términos de uso"
             sub="Reglas de la comunidad HERE" onPress={() => router.push("/legal?doc=terms")} link />
+          <PrefRow icon={<Trash2 size={18} color="#DC2626" />} bg="#FEE2E2" title="Eliminar mi cuenta"
+            sub="Borra tu cuenta y tus datos de HERE" onPress={() => setDeleting(true)} />
         </View>
 
         {/* ── Cerrar sesión */}
@@ -240,6 +262,33 @@ export default function Profile() {
           returnKeyType="done" onSubmitEditing={() => { void saveNameNow(); }} placeholder="Tu nombre" placeholderTextColor="#9CA3AF"
           className="h-12 rounded-[14px] border border-[#E5E7EB] bg-white px-3.5 font-sans text-[16px] text-[#111827] dark:border-night-line dark:bg-night-bg dark:text-night-text" />
         <Text className="mt-2 font-sans text-[12.5px] text-[#6B7280] dark:text-night-text2">En la red se muestra como nombre e inicial del apellido.</Text>
+      </Sheet>
+
+      <Sheet visible={deleting} title="Eliminar mi cuenta" onClose={closeDelete}
+        footer={trip ? undefined : <Button variant="danger" title="Eliminar mi cuenta" loading={deleteBusy} disabled={!confirmed}
+          accessibilityHint="Borra tu cuenta y tus datos para siempre" onPress={() => { void deleteNow(); }} />}>
+        {trip ? (
+          <Text className="font-sans text-[15px] leading-[21px] text-[#374151] dark:text-night-text2">
+            Tienes un viaje en curso. Termínalo con «Ya llegué» antes de eliminar tu cuenta.
+          </Text>
+        ) : (
+          <View className="gap-3">
+            <Text className="font-sansSemi text-[15px] leading-[21px] text-[#111827] dark:text-night-text">Esto no se puede deshacer. Borraremos:</Text>
+            {["Tu perfil, tu foto y tu verificación de identidad (cédula y selfie).", "Tus viajes, ubicaciones y alertas.", "Tu círculo de confianza, sus fotos y tus notificaciones."].map((t) => (
+              <View key={t} className="flex-row gap-2">
+                <Text className="font-sans text-[14px] text-[#DC2626]">•</Text>
+                <Text className="flex-1 font-sans text-[14px] leading-[20px] text-[#374151] dark:text-night-text2">{t}</Text>
+              </View>
+            ))}
+            <Text className="font-sans text-[14px] leading-[20px] text-[#374151] dark:text-night-text2">
+              Tus reseñas de conductores quedarán anónimas, sin ningún dato tuyo, para que las demás sigan protegidas.
+            </Text>
+            <Text className="mt-1 font-sansSemi text-[14px] text-[#111827] dark:text-night-text">Escribe ELIMINAR para confirmar</Text>
+            <TextInput value={confirmText} onChangeText={setConfirmText} autoCapitalize="characters" autoCorrect={false} editable={!deleteBusy}
+              accessibilityLabel="Escribe ELIMINAR para confirmar" placeholder="ELIMINAR" placeholderTextColor="#9CA3AF"
+              className="h-12 rounded-[14px] border border-[#E5E7EB] bg-white px-3.5 font-sans text-[16px] text-[#111827] dark:border-night-line dark:bg-night-bg dark:text-night-text" />
+          </View>
+        )}
       </Sheet>
 
       <AvatarEditorSheet visible={editingAvatar} onClose={() => setEditingAvatar(false)} />

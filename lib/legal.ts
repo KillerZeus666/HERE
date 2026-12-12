@@ -14,7 +14,7 @@ export const RESPONSIBLE = {
   phone: "[teléfono]",
 };
 
-export const LEGAL_UPDATED = "9 de diciembre de 2026";
+export const LEGAL_UPDATED = "12 de diciembre de 2026";
 
 export type LegalDoc = "privacy" | "terms";
 export interface LegalSection { title: string; body: string[] }
@@ -32,7 +32,8 @@ export const PRIVACY: LegalSection[] = [
     body: [
       "Datos de cuenta: nombre, celular, correo, país y la foto o avatar que elijas.",
       "Datos de verificación de identidad: foto de tu documento y una selfie. Son datos sensibles (biométricos).",
-      "Datos de viaje: origen, destino, placa y plataforma del vehículo, hora de inicio y fin, y tu ubicación mientras el viaje está activo.",
+      "Datos de viaje: origen, destino, placa y plataforma del vehículo, hora de inicio y fin, hora estimada de llegada y tu ubicación mientras el viaje está activo.",
+      "Nivel de batería del celular durante un viaje activo, solo si le activas «Ver mi batería» a algún contacto. Lo ven solo esos contactos y se borra al terminar el viaje.",
       "Tu círculo de confianza: nombre, relación y WhatsApp de las personas que agregas. Al agregarlas declaras que te autorizaron a compartir esos datos con HERE.",
       "Reseñas de conductores que publicas.",
     ],
@@ -76,13 +77,15 @@ export const PRIVACY: LegalSection[] = [
     title: "7. Tus derechos",
     body: [
       "Según el artículo 8 de la Ley 1581 puedes: conocer, actualizar y rectificar tus datos; pedir prueba de la autorización que nos diste; saber cómo los usamos; presentar quejas ante la Superintendencia de Industria y Comercio (SIC); revocar la autorización o pedir que borremos tus datos cuando no exista un deber legal o contractual de conservarlos; y acceder a ellos gratis.",
+      "Puedes eliminar tu cuenta cuando quieras desde la app, en Mi perfil → Eliminar mi cuenta. Si ya no tienes la app, pídelo escribiendo a nuestro correo desde el correo con el que te registraste.",
       `Para ejercerlos escribe a ${RESPONSIBLE.email}. Respondemos consultas en máximo 10 días hábiles y reclamos en máximo 15 días hábiles, como fija la ley.`,
     ],
   },
   {
     title: "8. Cuánto tiempo los guardamos",
     body: [
-      "Guardamos tus datos mientras tengas tu cuenta y durante el tiempo que exijan las normas aplicables. Si eliminas tu cuenta, borramos o anonimizamos tus datos, salvo los que debamos conservar por ley.",
+      "Guardamos tus datos mientras tengas tu cuenta y durante el tiempo que exijan las normas aplicables.",
+      "Si eliminas tu cuenta borramos de inmediato tu perfil, tu foto, las fotos de tu documento y tu selfie, tus viajes, ubicaciones, alertas, tu círculo de confianza y tus notificaciones. Tus reseñas de conductores quedan anónimas, sin ningún dato que te identifique, para que sigan protegiendo a la comunidad. Solo guardamos la fecha de la eliminación, sin datos tuyos, como constancia de que atendimos tu solicitud.",
     ],
   },
   {
